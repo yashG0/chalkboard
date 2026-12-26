@@ -109,6 +109,13 @@
                 <property name="menu-model">primary_menu</property>
               </object>
             </child>
+            <child type="end">
+              <object class="GtkToggleButton" id="tool_lock_button">
+                <property name="icon-name">changes-allow-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Keep Active Tool Selected (Q)</property>
+                <property name="active">False</property>
+              </object>
+            </child>
           </object>
         </child>
         <property name="content">

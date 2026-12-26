@@ -47,6 +47,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     tool_freehand = Gtk.Template.Child()
     tool_text = Gtk.Template.Child()
     tool_eraser = Gtk.Template.Child()
+    tool_lock_button = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -87,8 +88,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._setup_actions()
 
         self.canvas.connect('tool-changed', self._on_canvas_tool_changed)
+        self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
+        self.tool_lock_button.connect(
+            'toggled',
+            lambda btn: self.canvas.set_tool_locked(btn.get_active()),
+        )
         self.undo_button.connect('clicked', lambda *_: self.canvas.undo())
         self.redo_button.connect('clicked', lambda *_: self.canvas.redo())
         self.connect('map', self._on_first_map)
@@ -185,6 +191,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         if button is not None and not button.get_active():
             button.set_active(True)
 
+    def _on_canvas_tool_lock_changed(self, _canvas, locked: bool) -> None:
+        if self.tool_lock_button.get_active() != locked:
+            self.tool_lock_button.set_active(locked)
+        self.tool_lock_button.set_icon_name(
+            'changes-prevent-symbolic' if locked else 'changes-allow-symbolic'
+        )
+
     def _on_history_changed(self, _canvas) -> None:
         self.undo_button.set_sensitive(self.canvas.history.can_undo)
         self.redo_button.set_sensitive(self.canvas.history.can_redo)
@@ -218,6 +231,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.camera = camera
         self.canvas.selected_ids.clear()
         self.canvas.history.clear()
+        self.canvas.clear_render_cache()
         self._current_path = path
         self._dirty = dirty
         self.undo_button.set_sensitive(False)
@@ -231,6 +245,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.document = Document()
         self.canvas.selected_ids.clear()
         self.canvas.history.clear()
+        self.canvas.clear_render_cache()
         self._current_path = None
         self._dirty = False
         clear_recovery()

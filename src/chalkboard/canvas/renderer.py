@@ -310,6 +310,64 @@ def draw_selection_overlay(
         cr.restore()
 
 
+class ShapeRenderCache:
+    """Caches per-shape Cairo recording surfaces keyed by shape visual state."""
+
+    def __init__(self, max_entries: int = 4096):
+        self._max_entries = max_entries
+        self._entries: dict[str, tuple[tuple, cairo.RecordingSurface]] = {}
+
+    @staticmethod
+    def _key(shape: Shape, dark: bool) -> tuple:
+        style = shape.style
+        pts_key = tuple(shape.points) if shape.points else ()
+        return (
+            dark,
+            shape.type.value,
+            shape.x,
+            shape.y,
+            shape.width,
+            shape.height,
+            shape.rotation,
+            style.stroke,
+            style.fill,
+            style.stroke_width,
+            style.opacity,
+            style.stroke_style.value,
+            pts_key,
+            shape.text,
+            shape.font_size,
+            shape.start_arrow,
+            shape.end_arrow,
+        )
+
+    def draw_cached(self, cr: cairo.Context, shape: Shape, *, dark: bool = False) -> None:
+        key = self._key(shape, dark)
+        entry = self._entries.get(shape.id)
+        if entry is None or entry[0] != key:
+            x1, y1, x2, y2 = shape.bounding_box()
+            pad = max(8.0, shape.font_size * 0.5 if shape.type == ShapeType.TEXT else 4.0)
+            extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
+            surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
+            rec_cr = cairo.Context(surface)
+            draw_shape(rec_cr, shape, dark=dark)
+            if len(self._entries) >= self._max_entries:
+                self._entries.clear()
+            entry = (key, surface)
+            self._entries[shape.id] = entry
+
+        cr.set_source_surface(entry[1], 0.0, 0.0)
+        cr.paint()
+
+    def prune(self, live_ids: set[str]) -> None:
+        stale = [sid for sid in self._entries if sid not in live_ids]
+        for sid in stale:
+            del self._entries[sid]
+
+    def clear(self) -> None:
+        self._entries.clear()
+
+
 def render_scene(
     cr: cairo.Context,
     camera: Camera,
@@ -321,6 +379,7 @@ def render_scene(
     draft_shape: Shape | None = None,
     selected_ids: set[str] | None = None,
     marquee_rect: tuple[float, float, float, float] | None = None,
+    render_cache: ShapeRenderCache | None = None,
 ) -> None:
     """Render the full canvas scene: grid, visible shapes, selection, and draft."""
     draw_grid(cr, camera, width, height, dark=dark)
@@ -333,7 +392,10 @@ def render_scene(
 
     for shape in shapes:
         if shape.intersects_rect(visible):
-            draw_shape(cr, shape, dark=dark)
+            if render_cache is not None:
+                render_cache.draw_cached(cr, shape, dark=dark)
+            else:
+                draw_shape(cr, shape, dark=dark)
 
     if draft_shape is not None:
         draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75)

@@ -13,6 +13,7 @@
         <child><object class="AdwShortcutsItem"><property name="title">Freehand Pen</property><property name="accelerator">p</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Text</property><property name="accelerator">t</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Eraser</property><property name="accelerator">x</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Toggle Tool Lock</property><property name="accelerator">q</property></object></child>
       </object>
     </child>
     <child>
@@ -36,6 +37,8 @@
         <child><object class="AdwShortcutsItem"><property name="title">Zoom In</property><property name="accelerator">&lt;Control&gt;plus</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Zoom Out</property><property name="accelerator">&lt;Control&gt;minus</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Reset View</property><property name="accelerator">&lt;Control&gt;0</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Zoom to Fit</property><property name="accelerator">&lt;Control&gt;1</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Zoom to Selection</property><property name="accelerator">&lt;Control&gt;2</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">New Board</property><property name="accelerator">&lt;Control&gt;n</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Open Board</property><property name="accelerator">&lt;Control&gt;o</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Save Board</property><property name="accelerator">&lt;Control&gt;s</property></object></child>
