@@ -39,7 +39,10 @@ install_data(chalkboard_sources, install_dir: moduledir)
 chalkboard_core_sources = [
   'chalkboard/core/__init__.py',
   'chalkboard/core/camera.py',
+  'chalkboard/core/document.py',
   'chalkboard/core/math.py',
+  'chalkboard/core/shape.py',
+  'chalkboard/core/style.py',
 ]
 
 install_data(chalkboard_core_sources, install_dir: moduledir / 'core')
@@ -47,6 +50,8 @@ install_data(chalkboard_core_sources, install_dir: moduledir / 'core')
 chalkboard_canvas_sources = [
   'chalkboard/canvas/__init__.py',
   'chalkboard/canvas/grid.py',
+  'chalkboard/canvas/renderer.py',
+  'chalkboard/canvas/tools.py',
   'chalkboard/canvas/widget.py',
 ]
 

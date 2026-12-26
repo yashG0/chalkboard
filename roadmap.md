@@ -81,17 +81,17 @@ A functioning infinite canvas with smooth panning and zooming.
 
 ### Tasks
 
-- [ ] Define the base shape model.
-- [ ] Implement rectangle shapes.
-- [ ] Implement ellipse shapes.
-- [ ] Implement diamond shapes.
-- [ ] Implement line shapes.
-- [ ] Create the canvas renderer.
-- [ ] Render shapes using GTK's rendering infrastructure.
-- [ ] Integrate Cairo where appropriate.
-- [ ] Implement pointer-based shape creation.
-- [ ] Add basic stroke and fill styling.
-- [ ] Write shape and rendering-related tests.
+- [x] Define the base shape model.
+- [x] Implement rectangle shapes.
+- [x] Implement ellipse shapes.
+- [x] Implement diamond shapes.
+- [x] Implement line shapes.
+- [x] Create the canvas renderer.
+- [x] Render shapes using GTK's rendering infrastructure.
+- [x] Integrate Cairo where appropriate.
+- [x] Implement pointer-based shape creation.
+- [x] Add basic stroke and fill styling.
+- [x] Write shape and rendering-related tests.
 
 ### Expected result
 

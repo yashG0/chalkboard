@@ -6,6 +6,7 @@
 
 from gi.repository import Adw, Gtk
 
+from .canvas.tools import Tool
 from .canvas.widget import ChalkboardCanvas
 
 
@@ -15,13 +16,27 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     canvas_container = Gtk.Template.Child()
     zoom_button = Gtk.Template.Child()
+    tool_rect = Gtk.Template.Child()
+    tool_ellipse = Gtk.Template.Child()
+    tool_diamond = Gtk.Template.Child()
+    tool_line = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.canvas = ChalkboardCanvas()
         self.canvas_container.append(self.canvas)
 
+        self._tool_buttons = {
+            Tool.RECTANGLE: self.tool_rect,
+            Tool.ELLIPSE: self.tool_ellipse,
+            Tool.DIAMOND: self.tool_diamond,
+            Tool.LINE: self.tool_line,
+        }
+        for tool, button in self._tool_buttons.items():
+            button.connect('toggled', self._on_tool_toggled, tool)
+
         self.canvas.connect('camera-changed', self._on_camera_changed)
+        self.canvas.connect('tool-changed', self._on_canvas_tool_changed)
         self.zoom_button.connect('clicked', lambda *_: self.canvas.reset_view())
         self.connect('map', self._on_first_map)
         self._centered = False
@@ -37,3 +52,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _on_camera_changed(self, _canvas) -> None:
         pct = round(self.canvas.camera.zoom * 100)
         self.zoom_button.set_label(f'{pct}%')
+
+    def _on_tool_toggled(self, button: Gtk.ToggleButton, tool: Tool) -> None:
+        if button.get_active():
+            self.canvas.set_tool(tool)
+
+    def _on_canvas_tool_changed(self, _canvas, tool_name: str) -> None:
+        tool = Tool(tool_name)
+        button = self._tool_buttons.get(tool)
+        if button is not None and not button.get_active():
+            button.set_active(True)
