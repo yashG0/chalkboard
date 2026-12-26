@@ -9,6 +9,32 @@ from .math import clamp
 DEFAULT_STROKE = '#222222'
 DEFAULT_DARK_STROKE_HEX = '#f0f0f2'
 DEFAULT_LIGHT_STROKE_HEXES = frozenset({'#222222', '#222', '#1e1e1e', '#000000', '#000'})
+
+# Shared visual theme tokens (single source of truth for Cairo, SVG & overlay)
+CANVAS_BG_LIGHT_HEX = '#fafafa'
+CANVAS_BG_DARK_HEX = '#1e1e20'
+CANVAS_BG_LIGHT_RGB = (0.980, 0.980, 0.984)
+CANVAS_BG_DARK_RGB = (0.118, 0.118, 0.125)
+FALLBACK_ACCENT_RGBA = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
+DEFAULT_NOTE_FILL_HEX = '#fff3a0'
+DEFAULT_NOTE_STROKE_HEX = '#b8a232'
+DEFAULT_NOTE_TEXT_HEX = '#242426'
+
+# Optional visual page/frame mode presets (centered at world origin)
+PAGE_PRESETS: dict[str, tuple[str, float, float]] = {
+    'slide_16_9': ('16:9 Slide (1280×720)', 1280.0, 720.0),
+    'a4_landscape': ('A4 Landscape (1123×794)', 1123.0, 794.0),
+    'a4_portrait': ('A4 Portrait (794×1123)', 794.0, 1123.0),
+    'square': ('Square (1080×1080)', 1080.0, 1080.0),
+}
+VALID_PAGE_PRESETS = tuple(PAGE_PRESETS.keys())
+DEFAULT_PAGE_PRESET = 'slide_16_9'
+
+
+def page_bounds(preset: str) -> tuple[float, float, float, float]:
+    """Return ``(min_x, min_y, max_x, max_y)`` centered at origin for ``preset``."""
+    _label, w, h = PAGE_PRESETS.get(preset, PAGE_PRESETS[DEFAULT_PAGE_PRESET])
+    return (-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)
 DEFAULT_FILL = 'transparent'
 DEFAULT_STROKE_WIDTH = 2.0
 DEFAULT_OPACITY = 1.0

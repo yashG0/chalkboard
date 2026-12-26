@@ -5,6 +5,12 @@ import math
 
 from ..core.camera import Camera
 from ..core.math import compute_grid_step
+from ..core.style import (
+    CANVAS_BG_DARK_RGB,
+    CANVAS_BG_LIGHT_RGB,
+    DEFAULT_PAGE_PRESET,
+    page_bounds,
+)
 
 
 def draw_grid(
@@ -16,18 +22,28 @@ def draw_grid(
     *,
     background_style: str = 'grid',
     show_origin_axes: bool = True,
+    page_mode: bool = False,
+    page_preset: str = DEFAULT_PAGE_PRESET,
 ) -> None:
-    """Render background fill, optional grid/dots, and optional origin axes."""
+    """Render background fill, optional page frame, grid/dots, and origin axes."""
     if width <= 0 or height <= 0:
         return
 
-    # Background fill
-    if dark:
-        cr.set_source_rgb(0.118, 0.118, 0.125)
+    # Background fill (slightly recessed outside the sheet when page mode is active)
+    if page_mode:
+        if dark:
+            cr.set_source_rgb(0.086, 0.086, 0.094)
+        else:
+            cr.set_source_rgb(0.933, 0.933, 0.945)
+    elif dark:
+        cr.set_source_rgb(*CANVAS_BG_DARK_RGB)
     else:
-        cr.set_source_rgb(0.980, 0.980, 0.984)
+        cr.set_source_rgb(*CANVAS_BG_LIGHT_RGB)
     cr.rectangle(0, 0, width, height)
     cr.fill()
+
+    if page_mode:
+        _draw_page_frame(cr, camera, page_preset, dark=dark)
 
     minor_step, major_step = compute_grid_step(camera.zoom)
     left, top, right, bottom = camera.visible_world_rect(width, height)
@@ -66,6 +82,32 @@ def draw_grid(
         cr.move_to(0.0, sy)
         cr.line_to(width, sy)
         cr.stroke()
+
+
+def _draw_page_frame(cr, camera: Camera, preset: str, *, dark: bool) -> None:
+    """Render a subtle non-interactive visual sheet boundary behind grid & shapes."""
+    min_x, min_y, max_x, max_y = page_bounds(preset)
+    sx1, sy1 = camera.world_to_screen(min_x, min_y)
+    sx2, sy2 = camera.world_to_screen(max_x, max_y)
+    sw = sx2 - sx1
+    sh = sy2 - sy1
+    if sw <= 2.0 or sh <= 2.0:
+        return
+
+    # Ambient sheet shadow
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.36 if dark else 0.10)
+    cr.rectangle(sx1 + 2.0, sy1 + 4.0, sw, sh)
+    cr.fill()
+
+    # Sheet surface using the standard canvas background tokens
+    cr.set_source_rgb(*(CANVAS_BG_DARK_RGB if dark else CANVAS_BG_LIGHT_RGB))
+    cr.rectangle(sx1, sy1, sw, sh)
+    cr.fill_preserve()
+
+    # Subtle crisp boundary
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.18) if dark else cr.set_source_rgba(0.0, 0.0, 0.0, 0.16)
+    cr.set_line_width(1.0)
+    cr.stroke()
 
 
 def _draw_dots(

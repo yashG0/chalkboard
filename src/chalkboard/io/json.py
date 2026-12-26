@@ -13,6 +13,8 @@ from ..core.document import Document
 from ..core.shape import Shape, ShapeType, new_id
 from ..core.style import Style
 
+from ..core.style import DEFAULT_PAGE_PRESET, VALID_PAGE_PRESETS
+
 _log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 FILE_EXTENSION = '.chalkboard.json'
@@ -217,6 +219,8 @@ def default_preferences() -> dict[str, Any]:
         'background_style': 'grid',
         'show_origin_axes': True,
         'corner_radius': DEFAULT_CORNER_RADIUS,
+        'page_mode': False,
+        'page_preset': DEFAULT_PAGE_PRESET,
     }
 
 
@@ -247,6 +251,12 @@ def load_preferences(path: Path | None = None) -> dict[str, Any]:
             prefs['show_origin_axes'] = axes
         if 'corner_radius' in raw:
             prefs['corner_radius'] = clamp_corner_radius(raw.get('corner_radius'))
+        page_mode = raw.get('page_mode')
+        if isinstance(page_mode, bool):
+            prefs['page_mode'] = page_mode
+        page_preset = raw.get('page_preset')
+        if page_preset in VALID_PAGE_PRESETS:
+            prefs['page_preset'] = page_preset
     return prefs
 
 
@@ -262,6 +272,10 @@ def save_preferences(prefs: dict[str, Any], path: Path | None = None) -> Path:
         clean['show_origin_axes'] = prefs['show_origin_axes']
     if 'corner_radius' in prefs:
         clean['corner_radius'] = clamp_corner_radius(prefs.get('corner_radius'))
+    if isinstance(prefs.get('page_mode'), bool):
+        clean['page_mode'] = prefs['page_mode']
+    if prefs.get('page_preset') in VALID_PAGE_PRESETS:
+        clean['page_preset'] = prefs['page_preset']
     payload = json.dumps(clean, indent=2) + '\n'
     fd, tmp_name = tempfile.mkstemp(prefix='.prefs-', suffix='.tmp', dir=target.parent)
     try:

@@ -1078,6 +1078,8 @@ def render_scene(
     background_style: str = 'grid',
     show_origin_axes: bool = True,
     corner_radius: float = 8.0,
+    page_mode: bool = False,
+    page_preset: str = 'slide_16_9',
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(
@@ -1088,6 +1090,8 @@ def render_scene(
         dark=dark,
         background_style=background_style,
         show_origin_axes=show_origin_axes,
+        page_mode=page_mode,
+        page_preset=page_preset,
     )
 
     visible = camera.visible_world_rect(width, height)

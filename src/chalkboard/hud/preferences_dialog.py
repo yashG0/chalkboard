@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Native Libadwaita Preferences dialog for theme, canvas background, and shape settings."""
+"""Native Libadwaita Preferences dialog for theme, canvas, page, and shape settings."""
 
 from gi.repository import Adw, Gtk
 
+from ..core.style import DEFAULT_PAGE_PRESET, PAGE_PRESETS
 from ..io.json import (
     DEFAULT_CORNER_RADIUS,
     MAX_CORNER_RADIUS,
@@ -30,6 +31,8 @@ def show_preferences_dialog(
     background_style: str,
     show_origin_axes: bool,
     corner_radius: int = DEFAULT_CORNER_RADIUS,
+    page_mode: bool = False,
+    page_preset: str = DEFAULT_PAGE_PRESET,
     on_change,
 ) -> Adw.PreferencesDialog:
     """Present the Chalkboard Preferences dialog and apply changes live."""
@@ -57,6 +60,23 @@ def show_preferences_dialog(
     bg_group.add(axes_row)
     page.add(bg_group)
 
+    page_group = Adw.PreferencesGroup(title='Page Frame')
+    page_mode_row = Adw.SwitchRow(
+        title='Enable Page Boundary',
+        subtitle='Show a subtle visual page frame without restricting the infinite canvas',
+    )
+    page_mode_row.set_active(bool(page_mode))
+    page_group.add(page_mode_row)
+
+    preset_keys = list(PAGE_PRESETS.keys())
+    preset_labels = [PAGE_PRESETS[k][0] for k in preset_keys]
+    page_size_row = Adw.ComboRow(title='Page Size', subtitle='Centered around the canvas origin')
+    page_size_row.set_model(Gtk.StringList.new(preset_labels))
+    page_size_row.set_selected(preset_keys.index(page_preset) if page_preset in preset_keys else 0)
+    page_size_row.set_sensitive(bool(page_mode))
+    page_group.add(page_size_row)
+    page.add(page_group)
+
     shapes_group = Adw.PreferencesGroup(title='Shapes')
     radius_row = Adw.SpinRow.new_with_range(MIN_CORNER_RADIUS, MAX_CORNER_RADIUS, 1)
     radius_row.set_title('Corner Radius')
@@ -71,16 +91,22 @@ def show_preferences_dialog(
     page.add(shapes_group)
 
     def _emit() -> None:
+        enabled = bool(page_mode_row.get_active())
+        page_size_row.set_sensitive(enabled)
         on_change(
             color_scheme=scheme_keys[scheme_row.get_selected()],
             background_style=bg_keys[bg_row.get_selected()],
             show_origin_axes=bool(axes_row.get_active()),
             corner_radius=clamp_corner_radius(radius_row.get_value()),
+            page_mode=enabled,
+            page_preset=preset_keys[page_size_row.get_selected()],
         )
 
     scheme_row.connect('notify::selected', lambda *_: _emit())
     bg_row.connect('notify::selected', lambda *_: _emit())
     axes_row.connect('notify::active', lambda *_: _emit())
+    page_mode_row.connect('notify::active', lambda *_: _emit())
+    page_size_row.connect('notify::selected', lambda *_: _emit())
     radius_row.connect('notify::value', lambda *_: _emit())
 
     dialog.present(parent)
