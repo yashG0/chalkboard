@@ -1,0 +1,61 @@
+pkgdatadir = get_option('prefix') / get_option('datadir') / meson.project_name()
+moduledir = pkgdatadir / 'chalkboard'
+gnome = import('gnome')
+
+gnome.compile_resources('chalkboard',
+  'chalkboard.gresource.xml',
+  gresource_bundle: true,
+  install: true,
+  install_dir: pkgdatadir,
+)
+
+python = import('python')
+
+conf = configuration_data()
+conf.set('PYTHON', python.find_installation('python3').full_path())
+conf.set('VERSION', meson.project_version())
+conf.set('localedir', get_option('prefix') / get_option('localedir'))
+conf.set('pkgdatadir', pkgdatadir)
+
+configure_file(
+  input: 'chalkboard.in',
+  output: 'chalkboard',
+  configuration: conf,
+  install: true,
+  install_dir: get_option('bindir'),
+  install_mode: 'rwxr-xr-x'
+)
+
+chalkboard_sources = [
+  'chalkboard/__init__.py',
+  'chalkboard/app.py',
+  'chalkboard/config.py',
+  'chalkboard/main.py',
+  'chalkboard/window.py',
+]
+
+install_data(chalkboard_sources, install_dir: moduledir)
+
+chalkboard_core_sources = [
+  'chalkboard/core/__init__.py',
+]
+
+install_data(chalkboard_core_sources, install_dir: moduledir / 'core')
+
+chalkboard_canvas_sources = [
+  'chalkboard/canvas/__init__.py',
+]
+
+install_data(chalkboard_canvas_sources, install_dir: moduledir / 'canvas')
+
+chalkboard_hud_sources = [
+  'chalkboard/hud/__init__.py',
+]
+
+install_data(chalkboard_hud_sources, install_dir: moduledir / 'hud')
+
+chalkboard_io_sources = [
+  'chalkboard/io/__init__.py',
+]
+
+install_data(chalkboard_io_sources, install_dir: moduledir / 'io')

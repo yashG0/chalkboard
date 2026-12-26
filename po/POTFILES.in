@@ -1,0 +1,8 @@
+# List of source files containing translatable strings.
+# Please keep this file sorted alphabetically.
+data/me.yashgaurkar.Chalkboard.desktop.in
+data/me.yashgaurkar.Chalkboard.gschema.xml
+data/me.yashgaurkar.Chalkboard.metainfo.xml.in
+src/chalkboard/app.py
+src/chalkboard/window.py
+src/window.ui

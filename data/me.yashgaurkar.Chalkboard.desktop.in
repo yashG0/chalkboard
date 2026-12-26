@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Chalkboard
+Comment=A native infinite whiteboard for GNOME
+Exec=chalkboard
+Icon=me.yashgaurkar.Chalkboard
+Terminal=false
+Type=Application
+Categories=Graphics;Utility;
+Keywords=GTK;whiteboard;diagram;sketch;drawing;
+StartupNotify=true
+DBusActivatable=true

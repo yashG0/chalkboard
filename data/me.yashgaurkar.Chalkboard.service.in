@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=me.yashgaurkar.Chalkboard
+Exec=@bindir@/chalkboard --gapplication-service

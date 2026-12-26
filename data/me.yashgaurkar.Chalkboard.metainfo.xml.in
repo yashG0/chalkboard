@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>me.yashgaurkar.Chalkboard</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Chalkboard</name>
+  <summary>Native infinite whiteboard</summary>
+  <description>
+    <p>Chalkboard is a lightweight, native infinite whiteboard and diagramming application for GNOME, built with Python, GTK4, and Libadwaita.</p>
+  </description>
+
+  <developer id="me.yashgaurkar">
+    <name>Yash Gaurkar</name>
+  </developer>
+
+  <url type="homepage">https://github.com/yashgaurkar/chalkboard</url>
+
+  <translation type="gettext">chalkboard</translation>
+  <launchable type="desktop-id">me.yashgaurkar.Chalkboard.desktop</launchable>
+  <content_rating type="oars-1.1" />
+
+  <branding>
+    <color type="primary" scheme_preference="light">#3584e4</color>
+    <color type="primary" scheme_preference="dark">#1c71d8</color>
+  </branding>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-26">
+      <description translate="no">
+        <p>Initial project foundation and native GTK4/Libadwaita window.</p>
+      </description>
+    </release>
+  </releases>
+
+</component>
