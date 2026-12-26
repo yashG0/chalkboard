@@ -29,7 +29,8 @@
             "sources" : [
                 {
                     "type" : "git",
-                    "url" : "file:///home/yash/Projects/chalkboard"
+                    "url" : "file:///home/yash/Projects/chalkboard",
+                    "branch" : "main"
                 }
             ]
         }
