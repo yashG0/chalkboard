@@ -82,6 +82,7 @@ def export_png(
     transparent: bool = False,
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
+    assets: dict[str, bytes] | None = None,
 ) -> None:
     """Write ``document`` to ``path`` as a PNG image."""
     target = Path(path)
@@ -93,5 +94,6 @@ def export_png(
             transparent=transparent,
             dark=dark,
             padding=padding,
+            assets=assets,
         )
     )

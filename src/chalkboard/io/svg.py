@@ -366,11 +366,18 @@ def export_svg(
     transparent: bool = False,
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
+    assets: dict[str, bytes] | None = None,
 ) -> None:
     """Write ``document`` to ``path`` as an SVG file."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        export_svg_string(document, transparent=transparent, dark=dark, padding=padding),
+        export_svg_string(
+            document,
+            transparent=transparent,
+            dark=dark,
+            padding=padding,
+            assets=assets,
+        ),
         encoding='utf-8',
     )

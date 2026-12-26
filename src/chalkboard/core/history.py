@@ -83,18 +83,22 @@ class AddShapesCommand(Command):
 
 
 class DeleteShapesCommand(Command):
-    """Removes one or more shapes while preserving z-index keys on undo."""
+    """Removes one or more shapes while preserving z-index keys and arrow bindings on undo."""
 
     def __init__(self, document: Document, shape_ids: list[str]):
         document._ensure_z_indices()
         id_set = set(shape_ids)
         self._snapshots = [s.to_dict() for s in document.shapes if s.id in id_set]
+        self._inverses: list | None = None
 
     def do(self, document: Document) -> None:
-        document.apply([DeleteShape(shape_id=s['id']) for s in self._snapshots])
+        self._inverses = document.apply([DeleteShape(shape_id=s['id']) for s in self._snapshots])
 
     def undo(self, document: Document) -> None:
-        document.apply([CreateShape(shape_id=s['id'], data=s) for s in self._snapshots])
+        if self._inverses is not None:
+            document.apply(self._inverses)
+        else:
+            document.apply([CreateShape(shape_id=s['id'], data=s) for s in self._snapshots])
 
 
 class TransformShapesCommand(Command):

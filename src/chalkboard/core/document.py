@@ -145,7 +145,7 @@ class Document:
         if needs_sort:
             self._sort_shapes()
         if moved_or_deleted:
-            self._update_bindings_internal(moved_or_deleted)
+            self._update_bindings_internal(moved_or_deleted, inverses=inverses)
 
         inverses.reverse()
         return inverses
@@ -251,7 +251,12 @@ class Document:
         """Update start/end coordinates of arrows bound to target shapes."""
         self._update_bindings_internal(moved_ids)
 
-    def _update_bindings_internal(self, moved_ids: set[str] | None = None) -> None:
+    def _update_bindings_internal(
+        self,
+        moved_ids: set[str] | None = None,
+        *,
+        inverses: list[Change] | None = None,
+    ) -> None:
         from .geometry import anchor_point_toward, shape_center
 
         for shape in self.shapes:
@@ -282,6 +287,21 @@ class Document:
                 ref = shape_center(start_target) if start_target is not None else (start_x, start_y)
                 end_x, end_y = anchor_point_toward(end_target, ref[0], ref[1])
                 changed = True
+
+            if changed or clear_start or clear_end:
+                if inverses is not None:
+                    prev_fields: dict[str, Any] = {}
+                    if changed:
+                        prev_fields['x'] = shape.x
+                        prev_fields['y'] = shape.y
+                        prev_fields['width'] = shape.width
+                        prev_fields['height'] = shape.height
+                    if clear_start:
+                        prev_fields['start_binding'] = shape.start_binding
+                    if clear_end:
+                        prev_fields['end_binding'] = shape.end_binding
+                    if prev_fields:
+                        inverses.append(UpdateShape(shape_id=shape.id, fields=prev_fields))
 
             if changed:
                 shape.x = start_x

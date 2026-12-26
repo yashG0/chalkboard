@@ -13,6 +13,7 @@ def show_export_dialog(
     document: Document,
     *,
     dark: bool = False,
+    assets: dict[str, bytes] | None = None,
     on_error=None,
 ) -> None:
     """Present an ``Adw.Dialog`` to export ``document`` as PNG or SVG."""
@@ -79,6 +80,7 @@ def show_export_dialog(
                 scale=_selected_scale(),
                 transparent=transparent_row.get_active(),
                 dark=dark,
+                assets=assets,
             )
             display = parent.get_display()
             if display is not None:
@@ -111,9 +113,22 @@ def show_export_dialog(
                 return
             try:
                 if is_png:
-                    export_png(path_str, document, scale=scale, transparent=transparent, dark=dark)
+                    export_png(
+                        path_str,
+                        document,
+                        scale=scale,
+                        transparent=transparent,
+                        dark=dark,
+                        assets=assets,
+                    )
                 else:
-                    export_svg(path_str, document, transparent=transparent, dark=dark)
+                    export_svg(
+                        path_str,
+                        document,
+                        transparent=transparent,
+                        dark=dark,
+                        assets=assets,
+                    )
             except Exception as exc:
                 if on_error is not None:
                     on_error('Export Failed', str(exc))

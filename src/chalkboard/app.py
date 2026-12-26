@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from gettext import gettext as _
+import logging
 import os
 
 import gi
@@ -17,6 +18,8 @@ from .config import APP_ID, APP_NAME, APP_VERSION, RESOURCE_BASE_PATH
 from .hud.preferences_dialog import show_preferences_dialog
 from .io.json import load_preferences, save_preferences
 from .window import ChalkboardWindow
+
+_log = logging.getLogger(__name__)
 
 
 class ChalkboardApplication(Adw.Application):
@@ -96,7 +99,7 @@ class ChalkboardApplication(Adw.Application):
         if win is not None and n_files > 0:
             path = files[0].get_path()
             if path:
-                win.open_path(path)
+                win.request_open_path(path)
 
     def on_about_action(self, *args):
         """Callback for the app.about action."""
@@ -156,8 +159,8 @@ class ChalkboardApplication(Adw.Application):
                 self._apply_prefs_to_window(win)
         try:
             save_preferences(self._prefs)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning('Could not save preferences: %s', exc)
 
     def on_color_scheme_action(self, action, parameter):
         value = parameter.get_string()
@@ -166,8 +169,8 @@ class ChalkboardApplication(Adw.Application):
         self._apply_color_scheme(value)
         try:
             save_preferences(self._prefs)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning('Could not save preferences: %s', exc)
 
     def on_preferences_action(self, widget, _param):
         """Open the Chalkboard Preferences dialog."""

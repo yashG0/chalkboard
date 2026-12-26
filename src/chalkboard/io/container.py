@@ -2,6 +2,7 @@
 """GTK-independent ZIP container format (``.chalk``) with content-addressed assets."""
 
 import hashlib
+import logging
 import os
 import tempfile
 import zipfile
@@ -16,6 +17,7 @@ from .json import (
     loads_document,
 )
 
+_log = logging.getLogger(__name__)
 CHALK_EXTENSION = '.chalk'
 DOCUMENT_MEMBER = 'document.json'
 ASSETS_DIR = 'assets'
@@ -114,3 +116,42 @@ def load_board(path: str | Path) -> tuple[Document, Camera, dict[str, bytes]]:
         return load_chalk(target)
     doc, camera = load_document(target)
     return doc, camera, {}
+
+
+def default_chalk_recovery_path() -> Path:
+    """Return the XDG data path used for ``.chalk`` crash recovery with assets."""
+    xdg_data = os.environ.get('XDG_DATA_HOME')
+    base = Path(xdg_data) if xdg_data else (Path.home() / '.local' / 'share')
+    return base / 'chalkboard' / f'recovery{CHALK_EXTENSION}'
+
+
+def save_chalk_recovery(
+    document: Document,
+    camera: Camera | None = None,
+    assets: dict[str, bytes] | None = None,
+    path: Path | None = None,
+) -> Path:
+    target = path if path is not None else default_chalk_recovery_path()
+    save_chalk(target, document, camera, assets)
+    return target
+
+
+def load_chalk_recovery(
+    path: Path | None = None,
+) -> tuple[Document, Camera, dict[str, bytes]] | None:
+    target = path if path is not None else default_chalk_recovery_path()
+    if not target.exists():
+        return None
+    try:
+        return load_chalk(target)
+    except DocumentError as exc:
+        _log.warning('Ignoring invalid .chalk recovery file %s: %s', target, exc)
+        return None
+
+
+def clear_chalk_recovery(path: Path | None = None) -> None:
+    target = path if path is not None else default_chalk_recovery_path()
+    try:
+        target.unlink(missing_ok=True)
+    except OSError as exc:
+        _log.warning('Could not remove .chalk recovery file %s: %s', target, exc)

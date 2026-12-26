@@ -2,6 +2,7 @@
 """GTK-independent JSON document persistence, versioning, and recovery."""
 
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -12,6 +13,7 @@ from ..core.document import Document
 from ..core.shape import Shape, ShapeType, new_id
 from ..core.style import Style
 
+_log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 FILE_EXTENSION = '.chalkboard.json'
 
@@ -138,6 +140,8 @@ def save_document(
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             handle.write(payload)
             handle.write('\n')
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_name, target)
     except Exception:
         try:
@@ -179,7 +183,8 @@ def load_recovery(path: Path | None = None) -> tuple[Document, Camera] | None:
         return None
     try:
         return load_document(target)
-    except DocumentError:
+    except DocumentError as exc:
+        _log.warning('Ignoring invalid recovery file %s: %s', target, exc)
         return None
 
 
@@ -187,8 +192,8 @@ def clear_recovery(path: Path | None = None) -> None:
     target = path if path is not None else default_recovery_path()
     try:
         target.unlink(missing_ok=True)
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.warning('Could not remove recovery file %s: %s', target, exc)
 
 
 VALID_COLOR_SCHEMES = ('default', 'light', 'dark')
@@ -246,6 +251,8 @@ def save_preferences(prefs: dict[str, Any], path: Path | None = None) -> Path:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_name, target)
     except Exception:
         try:

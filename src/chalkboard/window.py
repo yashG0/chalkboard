@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import logging
 from pathlib import Path
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
@@ -23,7 +24,14 @@ from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
 from .hud.toolbar import FloatingToolbar
 from .hud.zoom_bar import ZoomBar
-from .io.container import CHALK_EXTENSION, load_board, save_chalk
+from .io.container import (
+    CHALK_EXTENSION,
+    clear_chalk_recovery,
+    load_board,
+    load_chalk_recovery,
+    save_chalk,
+    save_chalk_recovery,
+)
 from .io.json import (
     FILE_EXTENSION,
     DocumentError,
@@ -35,6 +43,7 @@ from .io.json import (
 from .io.png import export_png_bytes
 from .io.svg import export_svg_string
 
+_log = logging.getLogger(__name__)
 AUTOSAVE_INTERVAL_SECONDS = 30
 
 
@@ -75,6 +84,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._dirty = False
         self._allow_close = False
         self._centered = False
+        self._suppress_initial_center = False
 
         self._setup_actions()
 
@@ -161,7 +171,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self._check_recovery()
 
     def _center_when_allocated(self) -> bool:
-        if self._centered:
+        if self._centered or self._suppress_initial_center:
+            self._centered = True
             return False
         width = self.canvas.get_width()
         height = self.canvas.get_height()
@@ -172,11 +183,24 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.queue_draw()
         return False
 
+    def _clear_all_recovery(self) -> None:
+        clear_chalk_recovery()
+        clear_recovery()
+
+    def _flush_text_editor(self) -> None:
+        if self._text_editor.is_open:
+            self._text_editor.close(commit=True)
+
     def _check_recovery(self) -> None:
-        recovered = load_recovery()
-        if recovered is None:
-            return
-        doc, cam = recovered
+        chalk_rec = load_chalk_recovery()
+        assets: dict[str, bytes] = {}
+        if chalk_rec is not None:
+            doc, cam, assets = chalk_rec
+        else:
+            recovered = load_recovery()
+            if recovered is None:
+                return
+            doc, cam = recovered
         dialog = Adw.AlertDialog.new(
             'Recover Unsaved Board?',
             f'An autosaved copy of “{doc.name}” was found.',
@@ -188,10 +212,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         def _on_response(_dlg, response: str) -> None:
             if response == 'recover':
-                self._apply_loaded_document(doc, cam, path=None, dirty=True)
+                self._apply_loaded_document(doc, cam, path=None, dirty=True, assets=assets)
                 self.show_toast('Recovered unsaved board')
             else:
-                clear_recovery()
+                self._clear_all_recovery()
 
         dialog.connect('response', _on_response)
         dialog.present(self)
@@ -199,9 +223,14 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _on_autosave(self) -> bool:
         if self._dirty:
             try:
-                save_recovery(self.canvas.document, self.canvas.camera)
-            except OSError:
-                pass
+                if self.canvas.assets:
+                    save_chalk_recovery(self.canvas.document, self.canvas.camera, self.canvas.assets)
+                    clear_recovery()
+                else:
+                    save_recovery(self.canvas.document, self.canvas.camera)
+                    clear_chalk_recovery()
+            except (OSError, DocumentError) as exc:
+                _log.warning('Autosave failed: %s', exc)
         return True
 
     def _on_canvas_tool_lock_changed(self, _canvas, locked: bool) -> None:
@@ -407,6 +436,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dirty: bool = False,
         assets: dict[str, bytes] | None = None,
     ) -> None:
+        self._flush_text_editor()
+        self._suppress_initial_center = True
+        self._centered = True
         self.canvas.document = document
         self.canvas.camera = camera
         self.canvas.assets = dict(assets) if assets is not None else {}
@@ -425,8 +457,12 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _register_recent(self, path: Path) -> None:
         try:
             Gtk.RecentManager.get_default().add_item(path.resolve().as_uri())
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning('Could not add %s to recent files: %s', path, exc)
+
+    def request_open_path(self, path_str: str) -> None:
+        """Open a board path, prompting to save unsaved changes first."""
+        self._confirm_discard(lambda: self.open_path(path_str))
 
     def open_path(self, path_str: str) -> None:
         """Open a ``.chalk`` or legacy ``.json`` board file by path."""
@@ -435,13 +471,14 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         except DocumentError as exc:
             self._show_error('Could Not Open Board', str(exc))
             return
-        clear_recovery()
+        self._clear_all_recovery()
         path = Path(path_str)
         self._apply_loaded_document(doc, cam, path=path, dirty=False, assets=assets)
         self._register_recent(path)
         self.show_toast(f'Opened “{doc.name}”')
 
     def _new_document(self) -> None:
+        self._flush_text_editor()
         self.canvas.document = Document()
         self.canvas.assets.clear()
         self.canvas.selected_ids.clear()
@@ -449,7 +486,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.clear_render_cache()
         self._current_path = None
         self._dirty = False
-        clear_recovery()
+        self._clear_all_recovery()
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
         self.canvas.reset_view()
@@ -483,12 +520,14 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.open(self, None, _on_done)
 
     def save_current(self, on_saved=None) -> None:
+        self._flush_text_editor()
         if self._current_path is None:
             self._prompt_save_as(on_saved=on_saved)
             return
         self._write_to_path(self._current_path, on_saved=on_saved)
 
     def _prompt_save_as(self, on_saved=None) -> None:
+        self._flush_text_editor()
         dialog = Gtk.FileDialog.new()
         dialog.set_title('Save Board As')
         dialog.set_filters(self._file_filter())
@@ -532,12 +571,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._set_dirty(False)
         self._update_title()
         self._register_recent(path)
-        clear_recovery()
+        self._clear_all_recovery()
         self.show_toast(f'Saved “{self.canvas.document.name}”')
         if on_saved is not None:
             on_saved()
 
     def _confirm_discard(self, proceed) -> None:
+        self._flush_text_editor()
         if not self._dirty:
             proceed()
             return
@@ -554,7 +594,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         def _on_response(_dlg, response: str) -> None:
             if response == 'discard':
-                clear_recovery()
+                self._clear_all_recovery()
                 proceed()
             elif response == 'save':
                 self.save_current(on_saved=proceed)
@@ -569,8 +609,15 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _open_export_dialog(self) -> None:
+        self._flush_text_editor()
         dark = Adw.StyleManager.get_default().get_dark()
-        show_export_dialog(self, self.canvas.document, dark=dark, on_error=self._show_error)
+        show_export_dialog(
+            self,
+            self.canvas.document,
+            dark=dark,
+            assets=self.canvas.assets,
+            on_error=self._show_error,
+        )
 
     def _target_document(self, selection_only: bool) -> Document | None:
         if not selection_only:
@@ -582,6 +629,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         return Document(name=self.canvas.document.name, shapes=selected)
 
     def _copy_as_png(self, *, selection_only: bool = False) -> None:
+        self._flush_text_editor()
         target_doc = self._target_document(selection_only)
         if target_doc is None:
             return
@@ -604,6 +652,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self._show_error('Could Not Copy PNG', str(exc))
 
     def _copy_selection_svg(self) -> None:
+        self._flush_text_editor()
         target_doc = self._target_document(selection_only=True)
         if target_doc is None:
             return
@@ -623,6 +672,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self._show_error('Could Not Copy SVG', str(exc))
 
     def _on_close_request(self, _window) -> bool:
+        self._flush_text_editor()
         if self._allow_close or not self._dirty:
             if self._autosave_id:
                 GLib.source_remove(self._autosave_id)
