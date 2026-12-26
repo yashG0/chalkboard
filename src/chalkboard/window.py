@@ -246,7 +246,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self._editing_target = None
             if self.canvas.commit_text(shape_id, wx, wy, text):
                 self._set_dirty(True)
-            self.canvas.grab_focus()
+            if self.get_focus() is None:
+                self.canvas.grab_focus()
 
         self._text_editor.open(
             sx,

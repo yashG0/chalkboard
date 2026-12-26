@@ -163,6 +163,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._binding_preview_id: str | None = None
         self._snap_guides: list = []
         self.editing_shape_id: str | None = None
+        self._suppress_drag_once = False
         self._edit_text_before: tuple[str, float, float] | None = None
         self._current_stylus_pressure = 0.5
         self._eraser_trail: list[tuple[float, float]] = []
@@ -190,17 +191,18 @@ class ChalkboardCanvas(Gtk.Widget):
         motion.connect('motion', self._on_motion)
         self.add_controller(motion)
 
+        click = Gtk.GestureClick.new()
+        click.set_button(Gdk.BUTTON_PRIMARY)
+        click.connect('pressed', self._on_click_pressed)
+        self.add_controller(click)
+
         drag = Gtk.GestureDrag.new()
         drag.set_button(0)
         drag.connect('drag-begin', self._on_drag_begin)
         drag.connect('drag-update', self._on_drag_update)
         drag.connect('drag-end', self._on_drag_end)
+        drag.group(click)
         self.add_controller(drag)
-
-        click = Gtk.GestureClick.new()
-        click.set_button(Gdk.BUTTON_PRIMARY)
-        click.connect('pressed', self._on_click_pressed)
-        self.add_controller(click)
 
         scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect('scroll', self._on_scroll)
@@ -894,14 +896,22 @@ class ChalkboardCanvas(Gtk.Widget):
             ShapeType.FRAME,
             ShapeType.NOTE,
         ):
+            self.cancel_active_gesture()
+            self._suppress_drag_once = True
             self.selected_ids = {hit.id}
             self._notify_selection_changed()
             cx, cy = shape_center(hit) if hit.type != ShapeType.TEXT else (hit.x, hit.y)
             self.emit('text-edit-requested', hit.id, cx, cy)
         elif hit is None and self.active_tool in (Tool.SELECT, Tool.TEXT):
+            self.cancel_active_gesture()
+            self._suppress_drag_once = True
             self.emit('text-edit-requested', '', wx, wy)
 
     def _on_drag_begin(self, gesture: Gtk.GestureDrag, start_x: float, start_y: float) -> None:
+        if self._suppress_drag_once:
+            self._suppress_drag_once = False
+            self._interaction = None
+            return
         self.grab_focus()
         self._cancel_camera_animation()
         button = gesture.get_current_button()

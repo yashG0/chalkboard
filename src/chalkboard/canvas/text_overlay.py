@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Inline multi-line text editing overlay for canvas shapes and annotations."""
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 
 class TextEditorOverlay:
@@ -9,11 +9,13 @@ class TextEditorOverlay:
 
     def __init__(self, overlay: Gtk.Overlay):
         self._overlay = overlay
+        self._container: Gtk.Box | None = None
         self._view: Gtk.TextView | None = None
         self._css_provider: Gtk.CssProvider | None = None
         self._on_commit = None
         self._on_change = None
         self._closing = False
+        self._pending_close_id = 0
 
     @property
     def is_open(self) -> bool:
@@ -42,13 +44,24 @@ class TextEditorOverlay:
         view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         view.set_accepts_tab(False)
         view.set_justification(Gtk.Justification.CENTER if centered else Gtk.Justification.LEFT)
-        view.set_halign(Gtk.Align.START)
-        view.set_valign(Gtk.Align.START)
-        view.set_top_margin(4)
-        view.set_bottom_margin(4)
-        view.set_left_margin(4)
-        view.set_right_margin(4)
+        view.set_hexpand(True)
+        view.set_vexpand(True)
+        view.set_valign(Gtk.Align.CENTER if centered else Gtk.Align.START)
+        view.set_top_margin(0 if centered else 4)
+        view.set_bottom_margin(0 if centered else 4)
+        view.set_left_margin(2 if centered else 4)
+        view.set_right_margin(2 if centered else 4)
         view.add_css_class('chalkboard-inline-editor')
+
+        container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        container.set_halign(Gtk.Align.START)
+        container.set_valign(Gtk.Align.START)
+        container.append(view)
+
+        # Clicking anywhere inside the padded shape area keeps focus in the editor.
+        box_click = Gtk.GestureClick.new()
+        box_click.connect('pressed', lambda *_: view.grab_focus())
+        container.add_controller(box_click)
 
         buf = view.get_buffer()
         buf.set_text(initial_text)
@@ -68,12 +81,13 @@ class TextEditorOverlay:
         view.add_controller(key)
 
         focus = Gtk.EventControllerFocus.new()
-        focus.connect('leave', lambda *_: self.close(commit=True))
+        focus.connect('leave', lambda *_: self._schedule_close(view, commit=True))
         view.add_controller(focus)
 
+        self._container = container
         self._view = view
         self.reposition(screen_x, screen_y, width, height, font_px=font_px, dark=dark)
-        self._overlay.add_overlay(view)
+        self._overlay.add_overlay(container)
         view.grab_focus()
 
         # Place cursor at end (or select all if non-empty label)
@@ -111,11 +125,11 @@ class TextEditorOverlay:
         dark: bool = False,
     ) -> None:
         """Update overlay geometry and font size (e.g. after zoom/pan or growth)."""
-        if self._view is None:
+        if self._container is None or self._view is None:
             return
-        self._view.set_margin_start(int(round(screen_x)))
-        self._view.set_margin_top(int(round(screen_y)))
-        self._view.set_size_request(max(24, int(round(width))), max(24, int(round(height))))
+        self._container.set_margin_start(int(round(screen_x)))
+        self._container.set_margin_top(int(round(screen_y)))
+        self._container.set_size_request(max(24, int(round(width))), max(24, int(round(height))))
         if font_px is not None:
             self._apply_css(font_px=font_px, dark=dark)
 
@@ -129,25 +143,47 @@ class TextEditorOverlay:
         if self._on_change is not None and not self._closing:
             self._on_change(self._get_text())
 
+    def _cancel_pending_close(self) -> None:
+        if self._pending_close_id:
+            GLib.source_remove(self._pending_close_id)
+            self._pending_close_id = 0
+
+    def _schedule_close(self, view: Gtk.TextView, *, commit: bool) -> None:
+        """Defer closing out of GTK's focus-leave signal to avoid re-entrant unparenting."""
+        if self._closing or self._view is not view or self._pending_close_id:
+            return
+
+        def _do_close() -> bool:
+            self._pending_close_id = 0
+            if self._view is view:
+                self.close(commit=commit)
+            return False
+
+        self._pending_close_id = GLib.idle_add(_do_close)
+
     def _on_key_pressed(self, _ctrl, keyval: int, _keycode: int, _state) -> bool:
         if keyval == Gdk.KEY_Escape:
-            self.close(commit=True)
+            if self._view is not None:
+                self._schedule_close(self._view, commit=True)
             return True
         return False
 
     def close(self, *, commit: bool) -> None:
+        self._cancel_pending_close()
         if self._view is None or self._closing:
             return
         self._closing = True
-        view = self._view
+        container = self._container
         callback = self._on_commit
         text = self._get_text()
+        self._container = None
         self._view = None
         self._on_commit = None
         self._on_change = None
         self._css_provider = None
 
-        self._overlay.remove_overlay(view)
+        if container is not None:
+            self._overlay.remove_overlay(container)
         self._closing = False
         if callback is not None:
             callback(text if commit else '')
