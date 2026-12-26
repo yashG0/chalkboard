@@ -3,12 +3,18 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 from uuid import uuid4
 
 from .freehand import points_bounds
 from .style import Style
 
 Point = tuple[float, float]
+
+
+def new_id() -> str:
+    """Generate a new canonical UUIDv4 string."""
+    return str(uuid4())
 
 
 class ShapeType(StrEnum):
@@ -33,6 +39,7 @@ class Shape:
       is the end point.
     - Freehand: ``points`` are stored relative to ``(x, y)`` so moving and
       cloning work uniformly.
+    - ``z_index`` is a lexicographically sortable fractional-index key.
     """
 
     id: str
@@ -43,6 +50,7 @@ class Shape:
     height: float = 0.0
     style: Style = field(default_factory=Style)
     rotation: float = 0.0
+    z_index: str = ''
     points: list[Point] = field(default_factory=list)
     text: str = ''
     font_size: float = 18.0
@@ -107,7 +115,7 @@ class Shape:
     ) -> 'Shape':
         """Return an independent copy of this shape, optionally offset."""
         return Shape(
-            id=f'shape-{uuid4().hex[:12]}' if new_id else self.id,
+            id=globals()['new_id']() if new_id else self.id,
             type=self.type,
             x=self.x + dx,
             y=self.y + dy,
@@ -115,6 +123,7 @@ class Shape:
             height=self.height,
             style=self.style.copy(),
             rotation=self.rotation,
+            z_index='' if new_id else self.z_index,
             points=list(self.points),
             text=self.text,
             font_size=self.font_size,
@@ -122,6 +131,62 @@ class Shape:
             end_arrow=self.end_arrow,
             start_binding=self.start_binding if not new_id else None,
             end_binding=self.end_binding if not new_id else None,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this shape to a JSON-safe dictionary."""
+        data: dict[str, Any] = {
+            'id': self.id,
+            'type': self.type.value,
+            'x': self.x,
+            'y': self.y,
+            'width': self.width,
+            'height': self.height,
+            'rotation': self.rotation,
+            'z_index': self.z_index,
+            'style': self.style.to_dict(),
+        }
+        if self.type == ShapeType.FREEHAND or self.points:
+            data['points'] = [[px, py] for px, py in self.points]
+        if self.type == ShapeType.TEXT or self.text:
+            data['text'] = self.text
+            data['font_size'] = self.font_size
+        if self.start_arrow != 'none':
+            data['start_arrow'] = self.start_arrow
+        if self.end_arrow != 'none':
+            data['end_arrow'] = self.end_arrow
+        if self.start_binding is not None:
+            data['start_binding'] = self.start_binding
+        if self.end_binding is not None:
+            data['end_binding'] = self.end_binding
+        return data
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> 'Shape':
+        """Deserialize a shape dictionary into a ``Shape`` instance."""
+        shape_type = ShapeType(raw['type'])
+        style_raw = raw.get('style')
+        style = Style.from_dict(style_raw) if isinstance(style_raw, dict) else Style()
+        points_raw = raw.get('points', [])
+        points = [(float(p[0]), float(p[1])) for p in points_raw]
+        default_end_arrow = 'arrow' if shape_type == ShapeType.ARROW else 'none'
+        return cls(
+            id=str(raw['id']),
+            type=shape_type,
+            x=float(raw['x']),
+            y=float(raw['y']),
+            width=float(raw.get('width', 0.0)),
+            height=float(raw.get('height', 0.0)),
+            rotation=float(raw.get('rotation', 0.0)),
+            z_index=str(raw.get('z_index', '')),
+            style=style,
+            points=points,
+            text=str(raw.get('text', '')),
+            font_size=float(raw.get('font_size', 18.0)),
+            start_arrow=str(raw.get('start_arrow', 'none')),
+            end_arrow=str(raw.get('end_arrow', default_end_arrow)),
+            start_binding=raw.get('start_binding'),
+            end_binding=raw.get('end_binding'),
         )
 
 
@@ -135,12 +200,12 @@ def new_shape(
     shape_id: str | None = None,
     **kwargs,
 ) -> Shape:
-    """Create a new ``Shape`` with a unique ID and independent style copy."""
+    """Create a new ``Shape`` with a UUIDv4 ID and independent style copy."""
     stype = ShapeType(shape_type)
     if stype == ShapeType.ARROW:
         kwargs.setdefault('end_arrow', 'arrow')
     return Shape(
-        id=shape_id if shape_id is not None else f'shape-{uuid4().hex[:12]}',
+        id=shape_id if shape_id is not None else new_id(),
         type=stype,
         x=float(x),
         y=float(y),

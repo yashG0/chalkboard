@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""GTK-independent command pattern undo/redo history system."""
+"""GTK-independent command pattern undo/redo history routed through apply()."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from .changes import CreateShape, DeleteShape, UpdateShape
 from .document import Document
+from .fractional_index import key_between
 from .shape import Shape
 from .style import Style
 
@@ -29,12 +31,14 @@ class ShapeTransform:
             rotation=shape.rotation,
         )
 
-    def apply_to(self, shape: Shape) -> None:
-        shape.x = self.x
-        shape.y = self.y
-        shape.width = self.width
-        shape.height = self.height
-        shape.rotation = self.rotation
+    def to_fields(self) -> dict[str, float]:
+        return {
+            'x': self.x,
+            'y': self.y,
+            'width': self.width,
+            'height': self.height,
+            'rotation': self.rotation,
+        }
 
 
 class Command(ABC):
@@ -49,10 +53,6 @@ class Command(ABC):
         """Revert the command on ``document``."""
 
     def coalesce(self, _other: 'Command') -> bool:
-        """Attempt to merge a subsequent command into this one.
-
-        Returns ``True`` if merged, ``False`` otherwise.
-        """
         return False
 
 
@@ -60,36 +60,41 @@ class AddShapesCommand(Command):
     """Adds one or more shapes to the document."""
 
     def __init__(self, shapes: list[Shape]):
-        self._shapes = list(shapes)
+        self._snapshots = [s.to_dict() for s in shapes]
 
     def do(self, document: Document) -> None:
-        for shape in self._shapes:
-            if document.get_shape(shape.id) is None:
-                document.add_shape(shape)
+        prev_key = max((s.z_index for s in document.shapes), default=None)
+        changes = []
+        updated_snapshots = []
+        for snap in self._snapshots:
+            item = dict(snap)
+            if not item.get('z_index'):
+                item['z_index'] = key_between(prev_key, None)
+                prev_key = item['z_index']
+            elif prev_key is None or item['z_index'] > prev_key:
+                prev_key = item['z_index']
+            updated_snapshots.append(item)
+            changes.append(CreateShape(shape_id=item['id'], data=item))
+        self._snapshots = updated_snapshots
+        document.apply(changes)
 
     def undo(self, document: Document) -> None:
-        for shape in reversed(self._shapes):
-            document.remove_shape(shape.id)
+        document.apply([DeleteShape(shape_id=s['id']) for s in reversed(self._snapshots)])
 
 
 class DeleteShapesCommand(Command):
-    """Removes one or more shapes while preserving their z-order on undo."""
+    """Removes one or more shapes while preserving z-index keys on undo."""
 
     def __init__(self, document: Document, shape_ids: list[str]):
-        entries: list[tuple[int, Shape]] = []
-        for idx, shape in enumerate(document.shapes):
-            if shape.id in shape_ids:
-                entries.append((idx, shape))
-        self._entries = entries
+        document._ensure_z_indices()
+        id_set = set(shape_ids)
+        self._snapshots = [s.to_dict() for s in document.shapes if s.id in id_set]
 
     def do(self, document: Document) -> None:
-        for _idx, shape in self._entries:
-            document.remove_shape(shape.id)
+        document.apply([DeleteShape(shape_id=s['id']) for s in self._snapshots])
 
     def undo(self, document: Document) -> None:
-        for idx, shape in self._entries:
-            if document.get_shape(shape.id) is None:
-                document.insert_shape(idx, shape)
+        document.apply([CreateShape(shape_id=s['id'], data=s) for s in self._snapshots])
 
 
 class TransformShapesCommand(Command):
@@ -107,16 +112,16 @@ class TransformShapesCommand(Command):
         self.coalesce_key = coalesce_key
 
     def do(self, document: Document) -> None:
-        for shape_id, transform in self._after.items():
-            shape = document.get_shape(shape_id)
-            if shape is not None:
-                transform.apply_to(shape)
+        document.apply([
+            UpdateShape(shape_id=sid, fields=tf.to_fields())
+            for sid, tf in self._after.items()
+        ])
 
     def undo(self, document: Document) -> None:
-        for shape_id, transform in self._before.items():
-            shape = document.get_shape(shape_id)
-            if shape is not None:
-                transform.apply_to(shape)
+        document.apply([
+            UpdateShape(shape_id=sid, fields=tf.to_fields())
+            for sid, tf in self._before.items()
+        ])
 
     def coalesce(self, other: Command) -> bool:
         if not isinstance(other, TransformShapesCommand):
@@ -144,16 +149,16 @@ class StyleChangeCommand(Command):
         self.coalesce_key = coalesce_key
 
     def do(self, document: Document) -> None:
-        for shape_id, style in self._after.items():
-            shape = document.get_shape(shape_id)
-            if shape is not None:
-                shape.style = style.copy()
+        document.apply([
+            UpdateShape(shape_id=sid, fields={'style': style.to_dict()})
+            for sid, style in self._after.items()
+        ])
 
     def undo(self, document: Document) -> None:
-        for shape_id, style in self._before.items():
-            shape = document.get_shape(shape_id)
-            if shape is not None:
-                shape.style = style.copy()
+        document.apply([
+            UpdateShape(shape_id=sid, fields={'style': style.to_dict()})
+            for sid, style in self._before.items()
+        ])
 
     def coalesce(self, other: Command) -> bool:
         if not isinstance(other, StyleChangeCommand):
@@ -180,18 +185,26 @@ class UpdateTextCommand(Command):
         self._after = after
 
     def do(self, document: Document) -> None:
-        shape = document.get_shape(self._shape_id)
-        if shape is not None:
-            shape.text, shape.width, shape.height = self._after
+        text, width, height = self._after
+        document.apply([
+            UpdateShape(
+                shape_id=self._shape_id,
+                fields={'text': text, 'width': width, 'height': height},
+            )
+        ])
 
     def undo(self, document: Document) -> None:
-        shape = document.get_shape(self._shape_id)
-        if shape is not None:
-            shape.text, shape.width, shape.height = self._before
+        text, width, height = self._before
+        document.apply([
+            UpdateShape(
+                shape_id=self._shape_id,
+                fields={'text': text, 'width': width, 'height': height},
+            )
+        ])
 
 
 class ReorderShapesCommand(Command):
-    """Changes z-ordering of shapes in the document."""
+    """Changes z-ordering of shapes using fractional-index keys."""
 
     def __init__(self, before_order: list[str], after_order: list[str]):
         self._before_order = list(before_order)
@@ -223,12 +236,10 @@ class History:
         return bool(self._redo_stack)
 
     def execute(self, command: Command, document: Document) -> None:
-        """Execute ``command`` on ``document`` and push it onto the undo stack."""
         command.do(document)
         self.record(command)
 
     def record(self, command: Command) -> None:
-        """Record an already-applied command, coalescing with the top if possible."""
         self._redo_stack.clear()
         if self._undo_stack and self._undo_stack[-1].coalesce(command):
             return
@@ -237,7 +248,6 @@ class History:
             self._undo_stack.pop(0)
 
     def undo(self, document: Document) -> bool:
-        """Undo the most recent command; returns False if stack is empty."""
         if not self._undo_stack:
             return False
         command = self._undo_stack.pop()
@@ -246,7 +256,6 @@ class History:
         return True
 
     def redo(self, document: Document) -> bool:
-        """Redo the most recently undone command; returns False if stack is empty."""
         if not self._redo_stack:
             return False
         command = self._redo_stack.pop()

@@ -335,11 +335,18 @@ class ChalkboardCanvas(Gtk.Widget):
         if not selected:
             return
         before = {s.id: ShapeTransform.from_shape(s) for s in selected}
-        for shape in selected:
-            shape.move(dx, dy)
-        self.document.update_bindings(self.selected_ids)
-        after = {s.id: ShapeTransform.from_shape(s) for s in selected}
-        self.history.record(TransformShapesCommand(before, after, coalesce_key='nudge'))
+        after = {
+            s.id: ShapeTransform(
+                x=s.x + dx,
+                y=s.y + dy,
+                width=s.width,
+                height=s.height,
+                rotation=s.rotation,
+            )
+            for s in selected
+        }
+        cmd = TransformShapesCommand(before, after, coalesce_key='nudge')
+        self.history.execute(cmd, self.document)
         self._notify_history_changed()
         self.queue_draw()
 
@@ -636,7 +643,8 @@ class ChalkboardCanvas(Gtk.Widget):
                 if shape is not None:
                     after[sid] = ShapeTransform.from_shape(shape)
             if after and after != self._transform_before:
-                self.history.record(TransformShapesCommand(self._transform_before, after))
+                cmd = TransformShapesCommand(self._transform_before, after)
+                self.history.execute(cmd, self.document)
                 self._notify_history_changed()
             self._transform_before.clear()
             self._move_origins.clear()

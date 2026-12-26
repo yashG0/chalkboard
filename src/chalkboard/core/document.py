@@ -1,26 +1,157 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""GTK-independent document container for shapes."""
+"""GTK-independent document container with single ``apply(changes)`` path."""
 
 from dataclasses import dataclass, field
+from typing import Any
 
-from .shape import Shape
+from .changes import Change, CreateShape, DeleteShape, UpdateShape
+from .fractional_index import generate_keys, key_between
+from .shape import Shape, ShapeType, new_id
+from .style import Style
+
+_UPDATABLE_FIELDS = frozenset({
+    'x',
+    'y',
+    'width',
+    'height',
+    'rotation',
+    'z_index',
+    'style',
+    'points',
+    'text',
+    'font_size',
+    'start_arrow',
+    'end_arrow',
+    'start_binding',
+    'end_binding',
+})
+
+
+def _snapshot_field(shape: Shape, name: str) -> Any:
+    value = getattr(shape, name)
+    if name == 'style':
+        return value.to_dict()
+    if name == 'points':
+        return [[px, py] for px, py in value]
+    return value
+
+
+def _apply_field(shape: Shape, name: str, value: Any) -> None:
+    if name == 'style':
+        shape.style = value.copy() if isinstance(value, Style) else Style.from_dict(value)
+    elif name == 'points':
+        shape.points = [(float(p[0]), float(p[1])) for p in value]
+    else:
+        setattr(shape, name, value)
 
 
 @dataclass
 class Document:
-    """Holds the ordered list of shapes on a board."""
+    """Holds shared board data only (no camera, selection, or active tool)."""
 
     name: str = 'Untitled Board'
     shapes: list[Shape] = field(default_factory=list)
+    id: str = field(default_factory=new_id)
+
+    def __post_init__(self) -> None:
+        self._ensure_z_indices()
+
+    def _ensure_z_indices(self) -> None:
+        if not self.shapes:
+            return
+        if any(not s.z_index for s in self.shapes):
+            keys = generate_keys(len(self.shapes))
+            for shape, key in zip(self.shapes, keys):
+                if not shape.z_index:
+                    shape.z_index = key
+        self._sort_shapes()
+
+    def _sort_shapes(self) -> None:
+        self.shapes.sort(key=lambda s: (s.z_index, s.id))
+
+    def next_z_index(self) -> str:
+        """Return a fractional-index key placed above all existing shapes."""
+        if not self.shapes:
+            return key_between(None, None)
+        highest = max(s.z_index for s in self.shapes)
+        return key_between(highest, None)
+
+    def apply(self, changes: list[Change]) -> list[Change]:
+        """Apply a sequence of change records and return their inverse records.
+
+        This is the single authoritative mutation path for document state so
+        local undo, future sync logs, and collaborative replays share identical
+        semantics.
+        """
+        inverses: list[Change] = []
+        needs_sort = False
+        moved_or_deleted: set[str] = set()
+
+        for change in changes:
+            if isinstance(change, CreateShape):
+                existing = self.get_shape(change.shape_id)
+                if existing is not None:
+                    prev_data = existing.to_dict()
+                    self.shapes = [s for s in self.shapes if s.id != change.shape_id]
+                    inverses.append(CreateShape(shape_id=change.shape_id, data=prev_data))
+                else:
+                    inverses.append(DeleteShape(shape_id=change.shape_id))
+
+                payload = dict(change.data)
+                payload['id'] = change.shape_id
+                shape = Shape.from_dict(payload)
+                if not shape.z_index:
+                    shape.z_index = self.next_z_index()
+                self.shapes.append(shape)
+                needs_sort = True
+
+            elif isinstance(change, UpdateShape):
+                shape = self.get_shape(change.shape_id)
+                if shape is None:
+                    continue
+                prev_fields: dict[str, Any] = {}
+                for name, value in change.fields.items():
+                    if name not in _UPDATABLE_FIELDS:
+                        raise ValueError(f'field {name!r} is not updatable via UpdateShape')
+                    prev_fields[name] = _snapshot_field(shape, name)
+                    _apply_field(shape, name, value)
+                    if name == 'z_index':
+                        needs_sort = True
+                if prev_fields:
+                    inverses.append(UpdateShape(shape_id=change.shape_id, fields=prev_fields))
+                    if {'x', 'y', 'width', 'height'} & prev_fields.keys():
+                        moved_or_deleted.add(shape.id)
+
+            elif isinstance(change, DeleteShape):
+                shape = self.get_shape(change.shape_id)
+                if shape is None:
+                    continue
+                inverses.append(CreateShape(shape_id=shape.id, data=shape.to_dict()))
+                self.shapes = [s for s in self.shapes if s.id != change.shape_id]
+                moved_or_deleted.add(change.shape_id)
+
+            else:
+                raise TypeError(f'unsupported change record: {change!r}')
+
+        if needs_sort:
+            self._sort_shapes()
+        if moved_or_deleted:
+            self._update_bindings_internal(moved_or_deleted)
+
+        inverses.reverse()
+        return inverses
 
     def add_shape(self, shape: Shape) -> None:
-        self.shapes.append(shape)
+        if not shape.z_index:
+            shape.z_index = self.next_z_index()
+        self.apply([CreateShape(shape_id=shape.id, data=shape.to_dict())])
 
     def remove_shape(self, shape_id: str) -> Shape | None:
-        for idx, shape in enumerate(self.shapes):
-            if shape.id == shape_id:
-                return self.shapes.pop(idx)
-        return None
+        existing = self.get_shape(shape_id)
+        if existing is None:
+            return None
+        self.apply([DeleteShape(shape_id=shape_id)])
+        return existing
 
     def get_shape(self, shape_id: str) -> Shape | None:
         for shape in self.shapes:
@@ -29,36 +160,59 @@ class Document:
         return None
 
     def clear(self) -> None:
-        self.shapes.clear()
+        if self.shapes:
+            self.apply([DeleteShape(shape_id=s.id) for s in self.shapes])
 
     def index_of(self, shape_id: str) -> int:
-        """Return the z-order index of ``shape_id``, or ``-1`` if absent."""
+        """Return the sorted z-order index of ``shape_id``, or ``-1`` if absent."""
         for idx, shape in enumerate(self.shapes):
             if shape.id == shape_id:
                 return idx
         return -1
 
     def insert_shape(self, index: int, shape: Shape) -> None:
-        index = max(0, min(index, len(self.shapes)))
-        self.shapes.insert(index, shape)
+        """Insert ``shape`` at visual position ``index`` using a fractional key."""
+        self._ensure_z_indices()
+        if not self.shapes:
+            key = key_between(None, None)
+        elif index <= 0:
+            key = key_between(None, self.shapes[0].z_index)
+        elif index >= len(self.shapes):
+            key = key_between(self.shapes[-1].z_index, None)
+        else:
+            key = key_between(self.shapes[index - 1].z_index, self.shapes[index].z_index)
+        data = shape.to_dict()
+        data['z_index'] = key
+        self.apply([CreateShape(shape_id=shape.id, data=data)])
 
     def shape_order(self) -> list[str]:
+        self._sort_shapes()
         return [shape.id for shape in self.shapes]
 
     def reorder_by_ids(self, ordered_ids: list[str]) -> None:
-        """Reorder ``shapes`` to match ``ordered_ids``, keeping unlisted shapes last."""
+        """Reorder shapes to match ``ordered_ids`` by assigning fresh z-keys."""
         by_id = {shape.id: shape for shape in self.shapes}
-        reordered: list[Shape] = []
+        final_order: list[str] = []
         seen: set[str] = set()
         for sid in ordered_ids:
-            shape = by_id.get(sid)
-            if shape is not None and sid not in seen:
-                reordered.append(shape)
+            if sid in by_id and sid not in seen:
+                final_order.append(sid)
                 seen.add(sid)
         for shape in self.shapes:
             if shape.id not in seen:
-                reordered.append(shape)
-        self.shapes = reordered
+                final_order.append(shape.id)
+
+        keys = generate_keys(len(final_order))
+        changes = [
+            UpdateShape(shape_id=sid, fields={'z_index': key})
+            for sid, key in zip(final_order, keys)
+        ]
+        if changes:
+            self.apply(changes)
+
+    def _keys_for_order(self, order: list[str]) -> dict[str, str]:
+        keys = generate_keys(len(order))
+        return dict(zip(order, keys))
 
     def order_bring_to_front(self, shape_ids: set[str]) -> list[str]:
         rest = [s.id for s in self.shapes if s.id not in shape_ids]
@@ -86,8 +240,10 @@ class Document:
 
     def update_bindings(self, moved_ids: set[str] | None = None) -> None:
         """Update start/end coordinates of arrows bound to target shapes."""
+        self._update_bindings_internal(moved_ids)
+
+    def _update_bindings_internal(self, moved_ids: set[str] | None = None) -> None:
         from .geometry import shape_center
-        from .shape import ShapeType
 
         for shape in self.shapes:
             if shape.type not in (ShapeType.ARROW, ShapeType.LINE):
@@ -95,6 +251,8 @@ class Document:
             start_x, start_y = shape.x, shape.y
             end_x, end_y = shape.x + shape.width, shape.y + shape.height
             changed = False
+            clear_start = False
+            clear_end = False
 
             if shape.start_binding and (moved_ids is None or shape.start_binding in moved_ids):
                 target = self.get_shape(shape.start_binding)
@@ -102,7 +260,7 @@ class Document:
                     start_x, start_y = shape_center(target)
                     changed = True
                 else:
-                    shape.start_binding = None
+                    clear_start = True
 
             if shape.end_binding and (moved_ids is None or shape.end_binding in moved_ids):
                 target = self.get_shape(shape.end_binding)
@@ -110,10 +268,14 @@ class Document:
                     end_x, end_y = shape_center(target)
                     changed = True
                 else:
-                    shape.end_binding = None
+                    clear_end = True
 
             if changed:
                 shape.x = start_x
                 shape.y = start_y
                 shape.width = end_x - start_x
                 shape.height = end_y - start_y
+            if clear_start:
+                shape.start_binding = None
+            if clear_end:
+                shape.end_binding = None

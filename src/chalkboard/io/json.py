@@ -9,7 +9,7 @@ from typing import Any
 
 from ..core.camera import Camera
 from ..core.document import Document
-from ..core.shape import Shape, ShapeType
+from ..core.shape import Shape, ShapeType, new_id
 from ..core.style import Style
 
 SCHEMA_VERSION = 1
@@ -24,96 +24,47 @@ class UnsupportedSchemaError(DocumentError):
     """Raised when a document uses a newer or unsupported schema version."""
 
 
-def _serialize_shape(shape: Shape) -> dict[str, Any]:
-    data: dict[str, Any] = {
-        'id': shape.id,
-        'type': shape.type.value,
-        'x': shape.x,
-        'y': shape.y,
-        'width': shape.width,
-        'height': shape.height,
-        'rotation': shape.rotation,
-        'style': shape.style.to_dict(),
-    }
-    if shape.type == ShapeType.FREEHAND or shape.points:
-        data['points'] = [[px, py] for px, py in shape.points]
-    if shape.type == ShapeType.TEXT or shape.text:
-        data['text'] = shape.text
-        data['font_size'] = shape.font_size
-    if shape.start_arrow != 'none':
-        data['start_arrow'] = shape.start_arrow
-    if shape.end_arrow != 'none':
-        data['end_arrow'] = shape.end_arrow
-    if shape.start_binding is not None:
-        data['start_binding'] = shape.start_binding
-    if shape.end_binding is not None:
-        data['end_binding'] = shape.end_binding
-    return data
-
-
 def _deserialize_shape(raw: Any) -> Shape:
     if not isinstance(raw, dict):
         raise DocumentError('Each shape entry must be a JSON object.')
-    try:
-        shape_id = str(raw['id'])
-        shape_type = ShapeType(raw['type'])
-        x = float(raw['x'])
-        y = float(raw['y'])
-    except (KeyError, ValueError, TypeError) as exc:
-        raise DocumentError(f'Invalid shape definition: {exc}') from exc
-
     style_raw = raw.get('style')
     if style_raw is not None and not isinstance(style_raw, dict):
         raise DocumentError('Shape style must be a JSON object.')
-    try:
-        style = Style.from_dict(style_raw) if style_raw is not None else Style()
-    except (ValueError, TypeError) as exc:
-        raise DocumentError(f'Invalid shape style: {exc}') from exc
-
     points_raw = raw.get('points', [])
     if not isinstance(points_raw, list):
         raise DocumentError('Shape points must be a list.')
     try:
-        points = [(float(p[0]), float(p[1])) for p in points_raw]
-    except (IndexError, ValueError, TypeError) as exc:
-        raise DocumentError(f'Invalid freehand points: {exc}') from exc
-
-    default_end_arrow = 'arrow' if shape_type == ShapeType.ARROW else 'none'
-    return Shape(
-        id=shape_id,
-        type=shape_type,
-        x=x,
-        y=y,
-        width=float(raw.get('width', 0.0)),
-        height=float(raw.get('height', 0.0)),
-        rotation=float(raw.get('rotation', 0.0)),
-        style=style,
-        points=points,
-        text=str(raw.get('text', '')),
-        font_size=float(raw.get('font_size', 18.0)),
-        start_arrow=str(raw.get('start_arrow', 'none')),
-        end_arrow=str(raw.get('end_arrow', default_end_arrow)),
-        start_binding=raw.get('start_binding'),
-        end_binding=raw.get('end_binding'),
-    )
+        # Validate shape type and style explicitly before calling Shape.from_dict
+        ShapeType(raw['type'])
+        if style_raw is not None:
+            Style.from_dict(style_raw)
+        return Shape.from_dict(raw)
+    except (KeyError, IndexError, ValueError, TypeError) as exc:
+        raise DocumentError(f'Invalid shape definition: {exc}') from exc
 
 
 def serialize_document(
     document: Document,
     camera: Camera | None = None,
 ) -> dict[str, Any]:
-    """Serialize a ``Document`` and optional ``Camera`` to a JSON-safe dict."""
-    cam = camera if camera is not None else Camera()
-    return {
+    """Serialize shared ``Document`` data to a JSON-safe dict.
+
+    When ``camera`` is provided, local view state is stored under the separate
+    ``camera`` envelope key and never inside the document model itself.
+    """
+    payload: dict[str, Any] = {
         'schema_version': SCHEMA_VERSION,
+        'id': document.id,
         'name': document.name,
-        'camera': {
-            'x': cam.x,
-            'y': cam.y,
-            'zoom': cam.zoom,
-        },
-        'shapes': [_serialize_shape(shape) for shape in document.shapes],
+        'shapes': [shape.to_dict() for shape in document.shapes],
     }
+    if camera is not None:
+        payload['camera'] = {
+            'x': camera.x,
+            'y': camera.y,
+            'zoom': camera.zoom,
+        }
+    return payload
 
 
 def deserialize_document(data: Any) -> tuple[Document, Camera]:
@@ -146,7 +97,12 @@ def deserialize_document(data: Any) -> tuple[Document, Camera]:
         raise DocumentError('Shapes section must be a list.')
 
     shapes = [_deserialize_shape(item) for item in shapes_raw]
-    doc = Document(name=str(data.get('name', 'Untitled Board')), shapes=shapes)
+    doc_id = str(data['id']) if data.get('id') else new_id()
+    doc = Document(
+        id=doc_id,
+        name=str(data.get('name', 'Untitled Board')),
+        shapes=shapes,
+    )
     return doc, camera
 
 

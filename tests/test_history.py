@@ -56,22 +56,22 @@ class TestHistoryCommands(unittest.TestCase):
         doc.add_shape(s)
 
         t0 = ShapeTransform.from_shape(s)
-        s.move(1, 0)
-        t1 = ShapeTransform.from_shape(s)
+        doc.get_shape('s1').move(1, 0)
+        t1 = ShapeTransform.from_shape(doc.get_shape('s1'))
         history.record(TransformShapesCommand({'s1': t0}, {'s1': t1}, coalesce_key='nudge'))
 
-        s.move(1, 0)
-        t2 = ShapeTransform.from_shape(s)
+        doc.get_shape('s1').move(1, 0)
+        t2 = ShapeTransform.from_shape(doc.get_shape('s1'))
         history.record(TransformShapesCommand({'s1': t1}, {'s1': t2}, coalesce_key='nudge'))
 
-        self.assertEqual(s.x, 2.0)
+        self.assertEqual(doc.get_shape('s1').x, 2.0)
         # Both nudges coalesced into a single undo entry
         self.assertTrue(history.undo(doc))
-        self.assertEqual(s.x, 0.0)
+        self.assertEqual(doc.get_shape('s1').x, 0.0)
         self.assertFalse(history.can_undo)
 
         self.assertTrue(history.redo(doc))
-        self.assertEqual(s.x, 2.0)
+        self.assertEqual(doc.get_shape('s1').x, 2.0)
 
     def test_style_change_command(self):
         doc = Document()
@@ -82,12 +82,12 @@ class TestHistoryCommands(unittest.TestCase):
         before = {'s1': s.style.copy()}
         after = {'s1': Style(stroke='#ff0000', fill='#00ff00', stroke_width=4.0, opacity=0.5)}
         history.execute(StyleChangeCommand(before, after), doc)
-        self.assertEqual(s.style.stroke, '#ff0000')
-        self.assertEqual(s.style.fill, '#00ff00')
+        self.assertEqual(doc.get_shape('s1').style.stroke, '#ff0000')
+        self.assertEqual(doc.get_shape('s1').style.fill, '#00ff00')
 
         history.undo(doc)
-        self.assertEqual(s.style.stroke, '#000000')
-        self.assertEqual(s.style.fill, 'transparent')
+        self.assertEqual(doc.get_shape('s1').style.stroke, '#000000')
+        self.assertEqual(doc.get_shape('s1').style.fill, 'transparent')
 
     def test_reorder_command(self):
         doc = Document()
@@ -141,9 +141,9 @@ class TestHistoryCommands(unittest.TestCase):
         s2 = Style(stroke_width=8.0)
         history.execute(StyleChangeCommand({'s1': s0}, {'s1': s1}, coalesce_key='stroke_width'), doc)
         history.execute(StyleChangeCommand({'s1': s1}, {'s1': s2}, coalesce_key='stroke_width'), doc)
-        self.assertEqual(s.style.stroke_width, 8.0)
+        self.assertEqual(doc.get_shape('s1').style.stroke_width, 8.0)
         self.assertTrue(history.undo(doc))
-        self.assertEqual(s.style.stroke_width, 2.0)
+        self.assertEqual(doc.get_shape('s1').style.stroke_width, 2.0)
         self.assertFalse(history.can_undo)
 
     def test_update_text_command_undo_redo(self):
@@ -153,11 +153,11 @@ class TestHistoryCommands(unittest.TestCase):
         doc.add_shape(t)
 
         history.execute(UpdateTextCommand('t1', ('Old', 60, 24), ('Updated', 90, 24)), doc)
-        self.assertEqual((t.text, t.width), ('Updated', 90))
+        self.assertEqual((doc.get_shape('t1').text, doc.get_shape('t1').width), ('Updated', 90))
         history.undo(doc)
-        self.assertEqual((t.text, t.width), ('Old', 60))
+        self.assertEqual((doc.get_shape('t1').text, doc.get_shape('t1').width), ('Old', 60))
         history.redo(doc)
-        self.assertEqual((t.text, t.width), ('Updated', 90))
+        self.assertEqual((doc.get_shape('t1').text, doc.get_shape('t1').width), ('Updated', 90))
 
 
 if __name__ == '__main__':

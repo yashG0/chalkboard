@@ -39,7 +39,9 @@ install_data(chalkboard_sources, install_dir: moduledir)
 chalkboard_core_sources = [
   'chalkboard/core/__init__.py',
   'chalkboard/core/camera.py',
+  'chalkboard/core/changes.py',
   'chalkboard/core/document.py',
+  'chalkboard/core/fractional_index.py',
   'chalkboard/core/freehand.py',
   'chalkboard/core/geometry.py',
   'chalkboard/core/history.py',
