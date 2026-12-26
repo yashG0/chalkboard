@@ -1,11 +1,12 @@
 [Desktop Entry]
 Name=Chalkboard
-Comment=A native infinite whiteboard for GNOME
+Comment=A native infinite whiteboard for Linux
 Exec=chalkboard %U
 Icon=me.yashgaurkar.Chalkboard
 Terminal=false
 Type=Application
 Categories=Graphics;Utility;
 Keywords=GTK;whiteboard;diagram;sketch;drawing;
+MimeType=application/x-chalkboard;
 StartupNotify=true
 DBusActivatable=true
