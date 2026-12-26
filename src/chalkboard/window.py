@@ -22,6 +22,7 @@ from .core.shape import ShapeType
 from .core.style import effective_text_align
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
+from .hud.status_pill import StatusPill
 from .hud.toolbar import FloatingToolbar
 from .hud.zoom_bar import ZoomBar
 from .io.container import (
@@ -70,6 +71,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._zoom_bar = ZoomBar(self.canvas)
         self.canvas_overlay.add_overlay(self._zoom_bar)
 
+        self._status_pill = StatusPill(self.canvas)
+        self.canvas_overlay.add_overlay(self._status_pill)
+
         self._inspector_user_hidden = True
         self._inspector_user_shown = False
         self._syncing_inspector_btn = False
@@ -117,14 +121,15 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._update_title()
 
     def _setup_responsive_layout(self) -> None:
-        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse('max-width: 1096px'))
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse('max-width: 900px'))
         bp.connect('apply', lambda *_: self._set_compact_layout(True))
         bp.connect('unapply', lambda *_: self._set_compact_layout(False))
         self.add_breakpoint(bp)
 
     def _set_compact_layout(self, compact: bool) -> None:
-        self._zoom_bar.set_margin_bottom(64 if compact else 14)
-        self._inspector.set_margin_bottom(114 if compact else 68)
+        self._zoom_bar.set_margin_bottom(72 if compact else 14)
+        self._inspector.set_margin_bottom(128 if compact else 74)
+        self._status_pill.set_visible(not compact)
 
     def show_toast(self, message: str) -> None:
         """Display a brief non-blocking toast notification."""
@@ -451,6 +456,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.redo_button.set_sensitive(False)
         self.canvas.emit('camera-changed')
         self._on_context_changed()
+        self._status_pill.refresh()
         self._update_title()
         self.canvas.queue_draw()
 
@@ -491,6 +497,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.redo_button.set_sensitive(False)
         self.canvas.reset_view()
         self._on_context_changed()
+        self._status_pill.refresh()
         self._update_title()
         self.canvas.queue_draw()
 

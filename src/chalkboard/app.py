@@ -60,16 +60,101 @@ class ChalkboardApplication(Adw.Application):
             css = Gtk.CssProvider()
             css.load_from_data(
                 b"""
-                .chalkboard-toolbar button {
-                    padding-left: 10px;
-                    padding-right: 10px;
+                .chalkboard-dock {
+                    background-color: color-mix(in srgb, var(--card-bg-color) 92%, transparent);
+                    color: var(--card-fg-color);
+                    border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+                    border-radius: 14px;
+                    padding: 4px;
+                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20), 0 1px 3px rgba(0, 0, 0, 0.12);
                 }
-                .chalkboard-toolbar button:checked {
+                .chalkboard-toolbar-scroll {
+                    background: transparent;
+                    border: none;
+                }
+                .chalkboard-toolbar-scroll > scrollbar {
+                    opacity: 0;
+                }
+                .chalkboard-dock-sep {
+                    min-width: 1px;
+                    min-height: 20px;
+                    margin: 8px 4px;
+                    background-color: color-mix(in srgb, var(--window-fg-color) 12%, transparent);
+                }
+                .chalkboard-tool-btn,
+                .chalkboard-dock-btn {
+                    background: transparent;
+                    border: none;
+                    box-shadow: none;
+                    border-radius: 10px;
+                    transition: background-color 140ms ease, color 140ms ease;
+                }
+                .chalkboard-tool-btn {
+                    min-width: 38px;
+                    min-height: 38px;
+                    padding: 0;
+                }
+                .chalkboard-dock-btn {
+                    min-height: 38px;
+                    min-width: 34px;
+                    padding: 0 6px;
+                }
+                .chalkboard-zoom-btn > button {
+                    background: transparent;
+                    border: none;
+                    box-shadow: none;
+                    border-radius: 10px;
+                    min-height: 38px;
+                    padding: 0 10px;
+                    font-weight: 600;
+                }
+                .chalkboard-tool-btn:hover,
+                .chalkboard-dock-btn:hover,
+                .chalkboard-zoom-btn > button:hover {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 9%, transparent);
+                }
+                .chalkboard-tool-btn:checked {
                     background-color: var(--accent-bg-color);
                     color: var(--accent-fg-color);
                 }
-                .chalkboard-toolbar button:checked:hover {
+                .chalkboard-tool-btn:checked:hover {
                     background-color: color-mix(in srgb, var(--accent-bg-color) 88%, white);
+                }
+                .chalkboard-key-badge {
+                    font-size: 8.5px;
+                    font-weight: 700;
+                    line-height: 1;
+                    opacity: 0.52;
+                    margin-right: 3px;
+                    margin-bottom: 2px;
+                }
+                .chalkboard-tool-btn:checked .chalkboard-key-badge {
+                    opacity: 0.88;
+                }
+                .chalkboard-zoom-btn {
+                    padding: 0;
+                }
+                .chalkboard-pop-item {
+                    padding: 6px 10px;
+                    border-radius: 8px;
+                }
+                .chalkboard-status-pill {
+                    min-height: 46px;
+                    padding: 0 14px;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: color-mix(in srgb, var(--card-fg-color) 72%, transparent);
+                }
+                .chalkboard-status-pill:hover:not(:disabled) {
+                    color: var(--card-fg-color);
+                    border-color: color-mix(in srgb, var(--window-fg-color) 20%, transparent);
+                }
+                .chalkboard-status-pill:disabled {
+                    opacity: 0.55;
+                }
+                .chalkboard-status-pill.is-selection {
+                    color: var(--accent-color);
+                    border-color: color-mix(in srgb, var(--accent-bg-color) 45%, transparent);
                 }
                 .chalkboard-inspector .linked button:checked {
                     background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
