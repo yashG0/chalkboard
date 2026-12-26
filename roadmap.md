@@ -109,17 +109,17 @@ Users can open Chalkboard and draw basic shapes on the infinite canvas.
 
 ### Tasks
 
-- [ ] Implement shape hit testing.
-- [ ] Select individual shapes.
-- [ ] Support multiple selection.
-- [ ] Implement marquee selection.
-- [ ] Draw selection outlines.
-- [ ] Add resize handles.
-- [ ] Support moving shapes.
-- [ ] Support resizing shapes.
-- [ ] Support rotation.
-- [ ] Add keyboard-based nudging.
-- [ ] Add basic selection keyboard shortcuts.
+- [x] Implement shape hit testing.
+- [x] Select individual shapes.
+- [x] Support multiple selection.
+- [x] Implement marquee selection.
+- [x] Draw selection outlines.
+- [x] Add resize handles.
+- [x] Support moving shapes.
+- [x] Support resizing shapes.
+- [x] Support rotation.
+- [x] Add keyboard-based nudging.
+- [x] Add basic selection keyboard shortcuts.
 - [ ] Introduce a spatial index if profiling or interaction complexity justifies it.
 
 ### Expected result

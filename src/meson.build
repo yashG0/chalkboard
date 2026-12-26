@@ -40,6 +40,8 @@ chalkboard_core_sources = [
   'chalkboard/core/__init__.py',
   'chalkboard/core/camera.py',
   'chalkboard/core/document.py',
+  'chalkboard/core/geometry.py',
+  'chalkboard/core/hit_test.py',
   'chalkboard/core/math.py',
   'chalkboard/core/shape.py',
   'chalkboard/core/style.py',

@@ -1,10 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Custom GTK4 infinite canvas widget."""
 
+import math
+
 from gi.repository import Adw, Gdk, GObject, Graphene, Gtk
 
 from ..core.camera import Camera
 from ..core.document import Document
+from ..core.geometry import (
+    apply_resize_to_bounds,
+    normalize_rect,
+    rotate_point,
+    set_shape_bounds,
+    shape_center,
+)
+from ..core.hit_test import (
+    ROTATE_HANDLE,
+    hit_test_handle,
+    hit_test_shapes,
+    shapes_in_marquee,
+)
 from ..core.shape import Shape, new_shape
 from ..core.style import Style
 from .renderer import render_scene
@@ -13,16 +28,32 @@ from .tools import Tool
 ZOOM_STEP = 1.15
 SCROLL_ZOOM_BASE = 1.1
 SCROLL_PAN_SCALE = 24.0
+HIT_TOLERANCE_PX = 7.0
+NUDGE_STEP = 1.0
+NUDGE_STEP_LARGE = 10.0
+
+_HANDLE_CURSORS = {
+    'nw': 'nwse-resize',
+    'se': 'nwse-resize',
+    'ne': 'nesw-resize',
+    'sw': 'nesw-resize',
+    'n': 'ns-resize',
+    's': 'ns-resize',
+    'e': 'ew-resize',
+    'w': 'ew-resize',
+    ROTATE_HANDLE: 'grab',
+}
 
 
 class ChalkboardCanvas(Gtk.Widget):
-    """Infinite canvas supporting pan, zoom-to-cursor, grid, and shape drawing."""
+    """Infinite canvas with pan, zoom, shape drawing, and manipulation."""
 
     __gtype_name__ = 'ChalkboardCanvas'
 
     __gsignals__ = {
         'camera-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'tool-changed': (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+        'selection-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(
@@ -34,8 +65,9 @@ class ChalkboardCanvas(Gtk.Widget):
         super().__init__(**kwargs)
         self.camera = camera if camera is not None else Camera()
         self.document = document if document is not None else Document()
-        self.active_tool: Tool = Tool.RECTANGLE
+        self.active_tool: Tool = Tool.SELECT
         self.active_style: Style = Style()
+        self.selected_ids: set[str] = set()
 
         self._style_manager = Adw.StyleManager.get_default()
         self._style_manager.connect('notify::dark', lambda *_: self.queue_draw())
@@ -43,19 +75,30 @@ class ChalkboardCanvas(Gtk.Widget):
         self._pointer_x = 0.0
         self._pointer_y = 0.0
         self._space_pressed = False
-        self._panning = False
-        self._pan_last_x = 0.0
-        self._pan_last_y = 0.0
         self._pinch_start_zoom = self.camera.zoom
 
-        self._draft_shape: Shape | None = None
+        # Active drag interaction state
+        self._interaction: str | None = None  # 'pan'|'draw'|'move'|'resize'|'rotate'|'marquee'
+        self._pan_last_x = 0.0
+        self._pan_last_y = 0.0
         self._drag_start_world = (0.0, 0.0)
+        self._draft_shape: Shape | None = None
+        self._marquee_rect: tuple[float, float, float, float] | None = None
+        self._marquee_base_selection: set[str] = set()
+        self._move_origins: dict[str, tuple[float, float]] = {}
+        self._resize_handle: str | None = None
+        self._resize_shape_id: str | None = None
+        self._resize_start_bounds = (0.0, 0.0, 0.0, 0.0)
+        self._rotate_shape_id: str | None = None
+        self._rotate_center = (0.0, 0.0)
+        self._rotate_start_angle = 0.0
+        self._rotate_initial_rotation = 0.0
 
         self.set_focusable(True)
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_overflow(Gtk.Overflow.HIDDEN)
-        self.set_cursor_from_name('crosshair')
+        self.set_cursor_from_name(self._default_cursor())
 
         self._setup_controllers()
 
@@ -85,23 +128,50 @@ class ChalkboardCanvas(Gtk.Widget):
         key_controller.connect('key-released', self._on_key_released)
         self.add_controller(key_controller)
 
-    def set_tool(self, tool: Tool) -> None:
-        """Set the active drawing tool."""
-        if self.active_tool != tool:
-            self.active_tool = tool
-            self.emit('tool-changed', tool.value)
-
-    def set_stroke_color(self, color: str) -> None:
-        self.active_style.stroke = color
-
-    def set_fill_color(self, color: str) -> None:
-        self.active_style.fill = color
-
     def _default_cursor(self) -> str:
-        return 'crosshair'
+        return 'crosshair' if self.active_tool.is_shape_tool else 'default'
+
+    def _selected_shapes(self) -> list[Shape]:
+        return [s for s in self.document.shapes if s.id in self.selected_ids]
+
+    def _notify_selection_changed(self) -> None:
+        self.emit('selection-changed')
+        self.queue_draw()
 
     def _notify_camera_changed(self) -> None:
         self.emit('camera-changed')
+        self.queue_draw()
+
+    def set_tool(self, tool: Tool) -> None:
+        """Set the active tool and update cursor."""
+        if self.active_tool != tool:
+            self.active_tool = tool
+            if not self._space_pressed and self._interaction is None:
+                self.set_cursor_from_name(self._default_cursor())
+            self.emit('tool-changed', tool.value)
+
+    def select_all(self) -> None:
+        self.selected_ids = {s.id for s in self.document.shapes}
+        self._notify_selection_changed()
+
+    def clear_selection(self) -> None:
+        if self.selected_ids:
+            self.selected_ids.clear()
+            self._notify_selection_changed()
+
+    def delete_selected(self) -> None:
+        if not self.selected_ids:
+            return
+        for shape_id in list(self.selected_ids):
+            self.document.remove_shape(shape_id)
+        self.selected_ids.clear()
+        self._notify_selection_changed()
+
+    def nudge_selected(self, dx: float, dy: float) -> None:
+        if not self.selected_ids:
+            return
+        for shape in self._selected_shapes():
+            shape.move(dx, dy)
         self.queue_draw()
 
     def zoom_in(self) -> None:
@@ -129,23 +199,59 @@ class ChalkboardCanvas(Gtk.Widget):
             return (self._pointer_x, self._pointer_y)
         return (width / 2.0, height / 2.0)
 
+    def _update_hover_cursor(self, x: float, y: float) -> None:
+        if self._space_pressed or self._interaction is not None:
+            return
+        if self.active_tool.is_shape_tool:
+            self.set_cursor_from_name('crosshair')
+            return
+        wx, wy = self.camera.screen_to_world(x, y)
+        selected = self._selected_shapes()
+        if len(selected) == 1:
+            shape = selected[0]
+            handle = hit_test_handle(
+                shape.normalized_bounds(),
+                wx,
+                wy,
+                self.camera.zoom,
+                rotation=shape.rotation,
+            )
+            if handle is not None:
+                self.set_cursor_from_name(_HANDLE_CURSORS.get(handle, 'default'))
+                return
+        tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
+        hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
+        self.set_cursor_from_name('move' if hit is not None else 'default')
+
     def _on_motion(self, _controller, x: float, y: float) -> None:
         self._pointer_x = x
         self._pointer_y = y
+        self._update_hover_cursor(x, y)
 
     def _on_drag_begin(self, gesture: Gtk.GestureDrag, start_x: float, start_y: float) -> None:
         self.grab_focus()
         button = gesture.get_current_button()
+        state = gesture.get_current_event_state()
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+
         if button == Gdk.BUTTON_MIDDLE or (button == Gdk.BUTTON_PRIMARY and self._space_pressed):
-            self._panning = True
+            self._interaction = 'pan'
             self._pan_last_x = 0.0
             self._pan_last_y = 0.0
             self.set_cursor_from_name('grabbing')
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-        elif button == Gdk.BUTTON_PRIMARY:
-            self._panning = False
-            wx, wy = self.camera.screen_to_world(start_x, start_y)
-            self._drag_start_world = (wx, wy)
+            return
+
+        if button != Gdk.BUTTON_PRIMARY:
+            self._interaction = None
+            return
+
+        wx, wy = self.camera.screen_to_world(start_x, start_y)
+        self._drag_start_world = (wx, wy)
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+        if self.active_tool.is_shape_tool:
+            self._interaction = 'draw'
             self._draft_shape = new_shape(
                 self.active_tool.to_shape_type(),
                 wx,
@@ -154,12 +260,68 @@ class ChalkboardCanvas(Gtk.Widget):
                 0.0,
                 style=self.active_style,
             )
-            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-        else:
-            self._panning = False
+            return
+
+        # Select tool: check handles of single selected shape first
+        selected = self._selected_shapes()
+        if len(selected) == 1:
+            shape = selected[0]
+            handle = hit_test_handle(
+                shape.normalized_bounds(),
+                wx,
+                wy,
+                self.camera.zoom,
+                rotation=shape.rotation,
+            )
+            if handle == ROTATE_HANDLE:
+                self._interaction = 'rotate'
+                cx, cy = shape_center(shape)
+                self._rotate_shape_id = shape.id
+                self._rotate_center = (cx, cy)
+                self._rotate_start_angle = math.atan2(wy - cy, wx - cx)
+                self._rotate_initial_rotation = shape.rotation
+                self.set_cursor_from_name('grabbing')
+                return
+            if handle is not None:
+                self._interaction = 'resize'
+                self._resize_handle = handle
+                self._resize_shape_id = shape.id
+                self._resize_start_bounds = shape.normalized_bounds()
+                self.set_cursor_from_name(_HANDLE_CURSORS.get(handle, 'default'))
+                return
+
+        # Hit test shapes
+        tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
+        hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
+        if hit is not None:
+            if shift:
+                if hit.id in self.selected_ids:
+                    self.selected_ids.remove(hit.id)
+                else:
+                    self.selected_ids.add(hit.id)
+                self._notify_selection_changed()
+            elif hit.id not in self.selected_ids:
+                self.selected_ids = {hit.id}
+                self._notify_selection_changed()
+
+            if hit.id in self.selected_ids:
+                self._interaction = 'move'
+                self._move_origins = {s.id: (s.x, s.y) for s in self._selected_shapes()}
+                self.set_cursor_from_name('move')
+            else:
+                self._interaction = None
+            return
+
+        # Empty canvas click/drag -> marquee selection
+        self._interaction = 'marquee'
+        self._marquee_base_selection = set(self.selected_ids) if shift else set()
+        if not shift and self.selected_ids:
+            self.selected_ids.clear()
+            self._notify_selection_changed()
+        self._marquee_rect = (wx, wy, wx, wy)
 
     def _on_drag_update(self, gesture: Gtk.GestureDrag, offset_x: float, offset_y: float) -> None:
-        if self._panning:
+        if self._interaction == 'pan':
             dx = offset_x - self._pan_last_x
             dy = offset_y - self._pan_last_y
             self._pan_last_x = offset_x
@@ -168,26 +330,78 @@ class ChalkboardCanvas(Gtk.Widget):
             self._notify_camera_changed()
             return
 
-        if self._draft_shape is not None:
-            ok, start_x, start_y = gesture.get_start_point()
-            if ok:
-                wx, wy = self.camera.screen_to_world(start_x + offset_x, start_y + offset_y)
-                sx, sy = self._drag_start_world
-                self._draft_shape.width = wx - sx
-                self._draft_shape.height = wy - sy
+        ok, start_x, start_y = gesture.get_start_point()
+        if not ok:
+            return
+        wx, wy = self.camera.screen_to_world(start_x + offset_x, start_y + offset_y)
+        sx, sy = self._drag_start_world
+        dw = wx - sx
+        dh = wy - sy
+
+        if self._interaction == 'draw' and self._draft_shape is not None:
+            self._draft_shape.width = dw
+            self._draft_shape.height = dh
+            self.queue_draw()
+        elif self._interaction == 'move':
+            for shape_id, (ox, oy) in self._move_origins.items():
+                shape = self.document.get_shape(shape_id)
+                if shape is not None:
+                    shape.x = ox + dw
+                    shape.y = oy + dh
+            self.queue_draw()
+        elif self._interaction == 'resize' and self._resize_shape_id and self._resize_handle:
+            shape = self.document.get_shape(self._resize_shape_id)
+            if shape is not None:
+                if shape.rotation != 0.0:
+                    lx, ly = rotate_point(wx, wy, *shape_center(shape), -shape.rotation)
+                    lsx, lsy = rotate_point(sx, sy, *shape_center(shape), -shape.rotation)
+                    dw_local, dh_local = lx - lsx, ly - lsy
+                else:
+                    dw_local, dh_local = dw, dh
+                new_bounds = apply_resize_to_bounds(
+                    self._resize_start_bounds,
+                    self._resize_handle,
+                    dw_local,
+                    dh_local,
+                )
+                set_shape_bounds(shape, new_bounds)
                 self.queue_draw()
+        elif self._interaction == 'rotate' and self._rotate_shape_id:
+            shape = self.document.get_shape(self._rotate_shape_id)
+            if shape is not None:
+                cx, cy = self._rotate_center
+                angle = math.atan2(wy - cy, wx - cx)
+                shape.rotation = self._rotate_initial_rotation + (angle - self._rotate_start_angle)
+                self.queue_draw()
+        elif self._interaction == 'marquee':
+            rect = normalize_rect(sx, sy, wx, wy)
+            self._marquee_rect = rect
+            hits = {s.id for s in shapes_in_marquee(self.document.shapes, rect)}
+            self.selected_ids = self._marquee_base_selection | hits
+            self.queue_draw()
 
     def _on_drag_end(self, _gesture: Gtk.GestureDrag, _offset_x: float, _offset_y: float) -> None:
-        if self._panning:
-            self._panning = False
-            self.set_cursor_from_name('grab' if self._space_pressed else self._default_cursor())
-            return
+        interaction = self._interaction
+        self._interaction = None
 
-        if self._draft_shape is not None:
+        if interaction == 'pan':
+            self.set_cursor_from_name('grab' if self._space_pressed else self._default_cursor())
+        elif interaction == 'draw' and self._draft_shape is not None:
             if not self._draft_shape.is_degenerate():
                 self.document.add_shape(self._draft_shape)
+                self.selected_ids = {self._draft_shape.id}
+                self._notify_selection_changed()
             self._draft_shape = None
             self.queue_draw()
+        elif interaction == 'marquee':
+            self._marquee_rect = None
+            self._notify_selection_changed()
+        elif interaction in ('move', 'resize', 'rotate'):
+            self._move_origins.clear()
+            self._resize_handle = None
+            self._resize_shape_id = None
+            self._rotate_shape_id = None
+            self._update_hover_cursor(self._pointer_x, self._pointer_y)
 
     def _on_scroll(self, controller: Gtk.EventControllerScroll, dx: float, dy: float) -> bool:
         state = controller.get_current_event_state()
@@ -212,11 +426,13 @@ class ChalkboardCanvas(Gtk.Widget):
     def _on_key_pressed(self, _controller, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
         if keyval == Gdk.KEY_space and not self._space_pressed:
             self._space_pressed = True
-            if not self._panning:
+            if self._interaction is None:
                 self.set_cursor_from_name('grab')
             return True
 
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+
         if ctrl:
             if keyval in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
                 self.zoom_in()
@@ -227,9 +443,32 @@ class ChalkboardCanvas(Gtk.Widget):
             if keyval in (Gdk.KEY_0, Gdk.KEY_KP_0):
                 self.reset_view()
                 return True
+            if keyval == Gdk.KEY_a:
+                self.select_all()
+                return True
             return False
 
+        if keyval == Gdk.KEY_Escape:
+            self.clear_selection()
+            self.set_tool(Tool.SELECT)
+            return True
+        if keyval in (Gdk.KEY_Delete, Gdk.KEY_BackSpace):
+            self.delete_selected()
+            return True
+
+        step = NUDGE_STEP_LARGE if shift else NUDGE_STEP
+        nudge_map = {
+            Gdk.KEY_Left: (-step, 0.0),
+            Gdk.KEY_Right: (step, 0.0),
+            Gdk.KEY_Up: (0.0, -step),
+            Gdk.KEY_Down: (0.0, step),
+        }
+        if keyval in nudge_map and self.selected_ids:
+            self.nudge_selected(*nudge_map[keyval])
+            return True
+
         tool_keys = {
+            Gdk.KEY_v: Tool.SELECT,
             Gdk.KEY_r: Tool.RECTANGLE,
             Gdk.KEY_o: Tool.ELLIPSE,
             Gdk.KEY_e: Tool.ELLIPSE,
@@ -246,7 +485,7 @@ class ChalkboardCanvas(Gtk.Widget):
     def _on_key_released(self, _controller, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> None:
         if keyval == Gdk.KEY_space:
             self._space_pressed = False
-            if not self._panning:
+            if self._interaction is None:
                 self.set_cursor_from_name(self._default_cursor())
 
     def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
@@ -266,4 +505,6 @@ class ChalkboardCanvas(Gtk.Widget):
             float(height),
             dark=self._style_manager.get_dark(),
             draft_shape=self._draft_shape,
+            selected_ids=self.selected_ids,
+            marquee_rect=self._marquee_rect,
         )

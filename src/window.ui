@@ -16,31 +16,38 @@
                   <class name="linked"/>
                 </style>
                 <child>
+                  <object class="GtkToggleButton" id="tool_select">
+                    <property name="label" translatable="yes">Select</property>
+                    <property name="tooltip-text" translatable="yes">Select (V)</property>
+                    <property name="active">True</property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkToggleButton" id="tool_rect">
                     <property name="label" translatable="yes">Rect</property>
                     <property name="tooltip-text" translatable="yes">Rectangle (R)</property>
-                    <property name="active">True</property>
+                    <property name="group">tool_select</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkToggleButton" id="tool_ellipse">
                     <property name="label" translatable="yes">Ellipse</property>
                     <property name="tooltip-text" translatable="yes">Ellipse (O)</property>
-                    <property name="group">tool_rect</property>
+                    <property name="group">tool_select</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkToggleButton" id="tool_diamond">
                     <property name="label" translatable="yes">Diamond</property>
                     <property name="tooltip-text" translatable="yes">Diamond (D)</property>
-                    <property name="group">tool_rect</property>
+                    <property name="group">tool_select</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkToggleButton" id="tool_line">
                     <property name="label" translatable="yes">Line</property>
                     <property name="tooltip-text" translatable="yes">Line (L)</property>
-                    <property name="group">tool_rect</property>
+                    <property name="group">tool_select</property>
                   </object>
                 </child>
               </object>

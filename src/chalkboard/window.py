@@ -16,6 +16,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     canvas_container = Gtk.Template.Child()
     zoom_button = Gtk.Template.Child()
+    tool_select = Gtk.Template.Child()
     tool_rect = Gtk.Template.Child()
     tool_ellipse = Gtk.Template.Child()
     tool_diamond = Gtk.Template.Child()
@@ -27,6 +28,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas_container.append(self.canvas)
 
         self._tool_buttons = {
+            Tool.SELECT: self.tool_select,
             Tool.RECTANGLE: self.tool_rect,
             Tool.ELLIPSE: self.tool_ellipse,
             Tool.DIAMOND: self.tool_diamond,

@@ -65,6 +65,11 @@ class Shape:
         bx1, by1, bx2, by2 = rect
         return not (ax2 < bx1 or ax1 > bx2 or ay2 < by1 or ay1 > by2)
 
+    def move(self, dx: float, dy: float) -> None:
+        """Translate this shape by world delta ``(dx, dy)``."""
+        self.x += dx
+        self.y += dy
+
 
 def new_shape(
     shape_type: ShapeType | str,
