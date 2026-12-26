@@ -47,6 +47,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.0" date="2026-12-26">
+      <description translate="no">
+        <p>Stability, quality, and distribution release for Chalkboard.</p>
+        <ul>
+          <li>Fixed PNG/SVG file exports and the Export dialog to preserve embedded images</li>
+          <li>Fixed undo/redo when deleting shapes bound to arrows so bindings and endpoints are restored</li>
+          <li>Upgraded crash recovery to preserve embedded image assets using .chalk archives</li>
+          <li>Flushed active inline text editors before save, export, copy, open, new, and close actions</li>
+          <li>Protected file opening against discarding unsaved changes and preserved opened board camera views</li>
+          <li>Added reproducible Flatpak manifest, .chalk MIME type definition, GitHub Actions CI, and contributor docs</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-26">
       <description translate="no">
         <p>Chalkboard 2.0.0: a fluid, native, offline-first whiteboard for GNOME.</p>

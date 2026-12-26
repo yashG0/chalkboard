@@ -4,7 +4,7 @@
 
 <h1 align="center">Chalkboard</h1>
 
-<p align="center">A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.</p>
+<p align="center">A lightweight, native infinite whiteboard for Linux built with Python, GTK4, and Libadwaita.</p>
 
 <p align="center">
   <a href="https://chalkboard.yashgaurkar.me/">Website</a> ·
@@ -58,19 +58,22 @@
 ### Flatpak
 
 ```bash
-# From source:
+# Reproducible release manifest:
 flatpak-builder --user --install --force-clean flatpak-build me.yashgaurkar.Chalkboard.json
 flatpak run me.yashgaurkar.Chalkboard
 
-# Or from the release bundle:
-flatpak install --user dist/Chalkboard-2.0.0-x86_64.flatpak
+# Local working tree (contributors):
+flatpak-builder --user --install --force-clean flatpak-build build-aux/me.yashgaurkar.Chalkboard.local.json
+
+# Or from a release bundle:
+flatpak install --user Chalkboard-2.1.0-x86_64.flatpak
 flatpak run me.yashgaurkar.Chalkboard
 ```
 
 ### AppImage
 
 ```bash
-./dist/Chalkboard-2.0.0-x86_64.AppImage
+./Chalkboard-2.1.0-x86_64.AppImage
 ```
 
 *(Uses the host system's Python 3, GTK 4, Libadwaita, Cairo, and Pango libraries. For a fully self-contained package, use Flatpak.)*
@@ -94,6 +97,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ## Documentation
 
 - [Release Notes](RELEASE_NOTES.md)
+- [Development Guide](docs/DEVELOPMENT.md)
 - [Project Docs & Roadmaps](docs/)
 
 ## Known Limitations

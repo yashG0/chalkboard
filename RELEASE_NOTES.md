@@ -1,5 +1,27 @@
 # Chalkboard Release Notes
 
+## v2.1.0 — Quality, Reliability & Distribution (2026-12-26)
+
+Stability, data-safety, and distribution release focused on making Chalkboard more dependable to build, package, and use across Linux desktops.
+
+### Fixes & Reliability
+- **Embedded Image Export:** Added `assets` support to `export_png()`, `export_svg()`, and the Export dialog so exported PNG/SVG files always include embedded images.
+- **Bound Arrow Undo/Redo:** Tracked arrow binding and endpoint changes inside `Document.apply()` inverses and `DeleteShapesCommand` so undoing a shape deletion restores attached arrows' exact bindings and endpoints.
+- **`.chalk` Crash Recovery:** Upgraded autosave recovery to save `.chalk` archives when a board contains embedded images (while continuing to load legacy `.chalkboard.json` recovery files).
+- **Inline Text Editor Flushing:** Automatically commits any active inline text edit before Save, Save As, New, Open, Export, Copy PNG/SVG, and window close.
+- **Safe File Opening & Camera Preservation:** Routed CLI / Files `do_open()` through the unsaved-changes confirmation dialog and prevented initial idle centering from overwriting an opened board's saved camera view.
+- **Diagnostics & Durable Writes:** Added `fsync` on atomic JSON/preferences writes and logged warnings via Python `logging` instead of silently ignoring I/O errors in autosave, recovery cleanup, preferences saving, and recent-files registration.
+
+### Packaging, CI & Docs
+- Replaced the machine-specific `file://` path in `me.yashgaurkar.Chalkboard.json` with a reproducible remote GitHub source, and added `build-aux/me.yashgaurkar.Chalkboard.local.json` for local contributor builds.
+- Added `.chalk` MIME type definition (`data/me.yashgaurkar.Chalkboard.xml`) and `MimeType=application/x-chalkboard;` in the desktop entry.
+- Added `src/chalkboard/hud/preferences_dialog.py` to `po/POTFILES.in` and updated project descriptions for Linux.
+- Added GitHub Actions CI (`.github/workflows/ci.yml`) running Meson configure/compile/staging install, metadata validation, and `xvfb-run meson test`.
+- Added `tests/test_reliability_v21.py` covering export with assets, bound-arrow undo/redo, `.chalk` recovery, corrupted archives, 1,500-shape stress round-trips, version consistency, `core/` import boundaries, and `src/meson.build` module completeness.
+- Added [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) contributor & release guide.
+
+---
+
 ## v2.0.0 — Fluid Native Whiteboard (2026-12-26)
 
 Chalkboard 2.0.0 delivers a fluid, offline-first native whiteboard experience for GNOME with no accounts, servers, or cloud dependencies.
