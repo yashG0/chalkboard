@@ -30,6 +30,12 @@ from ..core.hit_test import (
     bend_handle_position,
     selection_handles,
 )
+from ..core.rough import (
+    sketchy_diamond_paths,
+    sketchy_ellipse_paths,
+    sketchy_line_paths,
+    sketchy_rect_paths,
+)
 from ..core.shape import Shape, ShapeType
 from ..core.style import StrokeStyle, parse_hex_color
 from .grid import draw_grid
@@ -80,6 +86,16 @@ def _draw_arrowhead(
     cr.move_to(ax, ay)
     cr.line_to(tip_x, tip_y)
     cr.line_to(bx, by)
+    cr.stroke()
+
+
+def _stroke_polylines(cr: cairo.Context, paths: list[list[tuple[float, float]]]) -> None:
+    for pts in paths:
+        if len(pts) < 2:
+            continue
+        cr.move_to(*pts[0])
+        for px, py in pts[1:]:
+            cr.line_to(px, py)
     cr.stroke()
 
 
@@ -305,13 +321,18 @@ def draw_shape(
             if shape.curve_offset != 0.0:
                 cx, cy = arrow_control_point(x1, y1, x2, y2, shape.curve_offset)
                 _quad_to_cubic(cr, x1, y1, cx, cy, x2, y2)
+                cr.stroke()
                 from_end = (cx, cy)
                 from_start = (cx, cy)
-            else:
-                cr.line_to(x2, y2)
+            elif shape.style.rough:
+                _stroke_polylines(cr, sketchy_line_paths(x1, y1, x2, y2, shape.seed))
                 from_end = (x1, y1)
                 from_start = (x2, y2)
-            cr.stroke()
+            else:
+                cr.line_to(x2, y2)
+                cr.stroke()
+                from_end = (x1, y1)
+                from_start = (x2, y2)
             if shape.end_arrow == 'arrow':
                 _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
             if shape.start_arrow == 'arrow':
@@ -412,7 +433,21 @@ def draw_shape(
     if stroke_rgba is not None and shape.style.stroke_width > 0:
         r, g, b, a = stroke_rgba
         cr.set_source_rgba(r, g, b, a * opacity)
-        cr.stroke()
+        if shape.style.rough:
+            cr.new_path()
+            if shape.type == ShapeType.RECTANGLE:
+                _stroke_polylines(cr, sketchy_rect_paths(min_x, min_y, w, h, shape.seed))
+            elif shape.type == ShapeType.ELLIPSE:
+                _stroke_polylines(
+                    cr,
+                    sketchy_ellipse_paths(min_x + w / 2.0, min_y + h / 2.0, w / 2.0, h / 2.0, shape.seed),
+                )
+            elif shape.type == ShapeType.DIAMOND:
+                _stroke_polylines(cr, sketchy_diamond_paths(min_x, min_y, w, h, shape.seed))
+            else:
+                cr.stroke()
+        else:
+            cr.stroke()
 
     if shape.text:
         cr.set_dash([])
@@ -603,6 +638,8 @@ class ShapeRenderCache:
             style.stroke_width,
             style.opacity,
             style.stroke_style.value,
+            style.rough,
+            shape.seed,
             pts_key,
             press_key,
             shape.is_highlighter,

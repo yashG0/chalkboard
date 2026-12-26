@@ -4,8 +4,8 @@
   <requires lib="Adw" version="1.0"/>
   <template class="ChalkboardWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Chalkboard</property>
-    <property name="default-width">1160</property>
-    <property name="default-height">740</property>
+    <property name="default-width">1240</property>
+    <property name="default-height">760</property>
     <property name="content">
       <object class="AdwToolbarView">
         <child type="top">
@@ -29,97 +29,6 @@
                 <property name="icon-name">document-properties-symbolic</property>
                 <property name="tooltip-text" translatable="yes">Style Inspector</property>
                 <property name="active">False</property>
-              </object>
-            </child>
-            <child type="title">
-              <object class="GtkBox">
-                <style>
-                  <class name="linked"/>
-                </style>
-                <child>
-                  <object class="GtkToggleButton" id="tool_select">
-                    <property name="label" translatable="yes">Select</property>
-                    <property name="tooltip-text" translatable="yes">Select (V)</property>
-                    <property name="active">True</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_rect">
-                    <property name="label" translatable="yes">Rect</property>
-                    <property name="tooltip-text" translatable="yes">Rectangle (R)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_ellipse">
-                    <property name="label" translatable="yes">Ellipse</property>
-                    <property name="tooltip-text" translatable="yes">Ellipse (O)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_diamond">
-                    <property name="label" translatable="yes">Diamond</property>
-                    <property name="tooltip-text" translatable="yes">Diamond (D)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_line">
-                    <property name="label" translatable="yes">Line</property>
-                    <property name="tooltip-text" translatable="yes">Line (L)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_arrow">
-                    <property name="label" translatable="yes">Arrow</property>
-                    <property name="tooltip-text" translatable="yes">Arrow (A)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_freehand">
-                    <property name="label" translatable="yes">Pen</property>
-                    <property name="tooltip-text" translatable="yes">Freehand (P)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_highlighter">
-                    <property name="label" translatable="yes">Highlight</property>
-                    <property name="tooltip-text" translatable="yes">Highlighter (H)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_text">
-                    <property name="label" translatable="yes">Text</property>
-                    <property name="tooltip-text" translatable="yes">Text (T)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_frame">
-                    <property name="label" translatable="yes">Frame</property>
-                    <property name="tooltip-text" translatable="yes">Frame (F)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_note">
-                    <property name="label" translatable="yes">Note</property>
-                    <property name="tooltip-text" translatable="yes">Sticky Note (N)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="tool_eraser">
-                    <property name="label" translatable="yes">Eraser</property>
-                    <property name="tooltip-text" translatable="yes">Eraser (X)</property>
-                    <property name="group">tool_select</property>
-                  </object>
-                </child>
               </object>
             </child>
             <child type="end">

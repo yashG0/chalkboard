@@ -11,6 +11,25 @@ DEFAULT_FILL = 'transparent'
 DEFAULT_STROKE_WIDTH = 2.0
 DEFAULT_OPACITY = 1.0
 
+# Cohesive GNOME / whiteboard color palettes
+STROKE_PALETTE = (
+    ('#222222', 'Ink'),
+    ('#3584e4', 'Blue'),
+    ('#2ec27e', 'Green'),
+    ('#e5a50a', 'Amber'),
+    ('#e01b24', 'Red'),
+    ('#9141ac', 'Purple'),
+)
+
+FILL_PALETTE = (
+    ('transparent', 'None'),
+    ('#ffffff', 'White'),
+    ('#99c1f1', 'Soft Blue'),
+    ('#8ff0a4', 'Soft Green'),
+    ('#fff3a0', 'Soft Yellow'),
+    ('#f66151', 'Soft Red'),
+)
+
 
 class StrokeStyle(StrEnum):
     """Supported stroke dash patterns."""
@@ -65,11 +84,13 @@ class Style:
     stroke_width: float = DEFAULT_STROKE_WIDTH
     opacity: float = DEFAULT_OPACITY
     stroke_style: StrokeStyle = StrokeStyle.SOLID
+    rough: bool = False
 
     def __post_init__(self) -> None:
         self.stroke_width = max(0.0, float(self.stroke_width))
         self.opacity = clamp(float(self.opacity), 0.0, 1.0)
         self.stroke_style = StrokeStyle(self.stroke_style)
+        self.rough = bool(self.rough)
 
     def copy(self) -> 'Style':
         """Return a shallow copy of this style."""
@@ -79,16 +100,20 @@ class Style:
             stroke_width=self.stroke_width,
             opacity=self.opacity,
             stroke_style=self.stroke_style,
+            rough=self.rough,
         )
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             'stroke': self.stroke,
             'fill': self.fill,
             'stroke_width': self.stroke_width,
             'opacity': self.opacity,
             'stroke_style': self.stroke_style.value,
         }
+        if self.rough:
+            data['rough'] = True
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> 'Style':
@@ -98,4 +123,5 @@ class Style:
             stroke_width=data.get('stroke_width', DEFAULT_STROKE_WIDTH),
             opacity=data.get('opacity', DEFAULT_OPACITY),
             stroke_style=data.get('stroke_style', StrokeStyle.SOLID),
+            rough=bool(data.get('rough', False)),
         )

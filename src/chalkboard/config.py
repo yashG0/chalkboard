@@ -3,4 +3,4 @@
 APP_ID = 'me.yashgaurkar.Chalkboard'
 RESOURCE_BASE_PATH = '/me/yashgaurkar/Chalkboard'
 APP_NAME = 'Chalkboard'
-APP_VERSION = '1.5.0'
+APP_VERSION = '1.6.0'

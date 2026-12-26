@@ -30,6 +30,7 @@ _UPDATABLE_FIELDS = frozenset({
     'group_id',
     'locked',
     'asset_id',
+    'seed',
 })
 
 

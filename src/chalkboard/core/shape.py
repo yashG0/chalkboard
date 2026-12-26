@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+import random
 from typing import Any
 from uuid import uuid4
 
@@ -67,6 +68,7 @@ class Shape:
     group_id: str | None = None
     locked: bool = False
     asset_id: str | None = None
+    seed: int = field(default_factory=lambda: random.randint(1, 2**31 - 1))
 
     def normalized_bounds(self) -> tuple[float, float, float, float]:
         """Return axis-aligned ``(min_x, min_y, max_x, max_y)``."""
@@ -156,6 +158,7 @@ class Shape:
             group_id=None if new_id else self.group_id,
             locked=False if new_id else self.locked,
             asset_id=self.asset_id,
+            seed=random.randint(1, 2**31 - 1) if new_id else self.seed,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -196,6 +199,7 @@ class Shape:
             data['locked'] = True
         if self.asset_id is not None:
             data['asset_id'] = self.asset_id
+        data['seed'] = self.seed
         return data
 
     @classmethod
@@ -232,6 +236,7 @@ class Shape:
             group_id=raw.get('group_id'),
             locked=bool(raw.get('locked', False)),
             asset_id=raw.get('asset_id'),
+            seed=int(raw['seed']) if 'seed' in raw else random.randint(1, 2**31 - 1),
         )
 
 

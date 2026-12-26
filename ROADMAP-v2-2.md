@@ -68,9 +68,9 @@ Native feel is hard to retrofit.
 
 ## Phase 16 — Visual Style (v1.6.0)
 
-- [ ] A small, consistent color and stroke palette.
-- [ ] Floating toolbar and contextual style panel.
-- [ ] Optional hand-drawn style with a saved random seed.
+- [x] A small, consistent color and stroke palette.
+- [x] Floating toolbar and contextual style panel.
+- [x] Optional hand-drawn style with a saved random seed.
 
 **Trade-off:** tldraw's floating controls suit a canvas; standard Libadwaita sidebars feel more GNOME but take space. Prototype both.
 

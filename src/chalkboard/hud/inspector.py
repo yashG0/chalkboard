@@ -4,25 +4,10 @@
 from gi.repository import Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
-from ..core.style import StrokeStyle
+from ..core.style import FILL_PALETTE, STROKE_PALETTE, StrokeStyle
 
-STROKE_PRESETS = (
-    ('#222222', 'Charcoal'),
-    ('#3584e4', 'Blue'),
-    ('#2ec27e', 'Green'),
-    ('#e5a50a', 'Yellow'),
-    ('#e01b24', 'Red'),
-    ('#9141ac', 'Purple'),
-)
-
-FILL_PRESETS = (
-    ('transparent', 'None'),
-    ('#ffffff', 'White'),
-    ('#99c1f1', 'Light Blue'),
-    ('#8ff0a4', 'Light Green'),
-    ('#f9f06b', 'Light Yellow'),
-    ('#f66151', 'Light Red'),
-)
+STROKE_PRESETS = STROKE_PALETTE
+FILL_PRESETS = FILL_PALETTE
 
 
 class PropertiesInspector(Gtk.Box):
@@ -92,6 +77,22 @@ class PropertiesInspector(Gtk.Box):
             self._style_buttons[st] = btn
             style_box.append(btn)
         inner.append(style_box)
+
+        # Rendering feel: Clean vs Hand-drawn
+        inner.append(_section_label('Rendering'))
+        rough_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        rough_box.add_css_class('linked')
+        self._clean_btn = Gtk.ToggleButton.new_with_label('Clean')
+        self._clean_btn.set_hexpand(True)
+        self._clean_btn.set_active(True)
+        self._sketch_btn = Gtk.ToggleButton.new_with_label('Sketchy')
+        self._sketch_btn.set_hexpand(True)
+        self._sketch_btn.set_group(self._clean_btn)
+        self._clean_btn.connect('toggled', lambda b: self._apply_style_change(rough=False) if b.get_active() else None)
+        self._sketch_btn.connect('toggled', lambda b: self._apply_style_change(rough=True) if b.get_active() else None)
+        rough_box.append(self._clean_btn)
+        rough_box.append(self._sketch_btn)
+        inner.append(rough_box)
 
         # Opacity
         inner.append(_section_label('Opacity'))
@@ -233,6 +234,10 @@ class PropertiesInspector(Gtk.Box):
             btn = self._style_buttons.get(style.stroke_style)
             if btn is not None and not btn.get_active():
                 btn.set_active(True)
+            if style.rough and not self._sketch_btn.get_active():
+                self._sketch_btn.set_active(True)
+            elif not style.rough and not self._clean_btn.get_active():
+                self._clean_btn.set_active(True)
         finally:
             self._syncing = False
 

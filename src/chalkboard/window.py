@@ -9,11 +9,11 @@ from pathlib import Path
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .canvas.text_overlay import TextEditorOverlay
-from .canvas.tools import Tool
 from .canvas.widget import ChalkboardCanvas
 from .core.document import Document
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
+from .hud.toolbar import FloatingToolbar
 from .hud.zoom_bar import ZoomBar
 from .io.container import CHALK_EXTENSION, load_board, save_chalk
 from .io.json import (
@@ -39,18 +39,6 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     undo_button = Gtk.Template.Child()
     redo_button = Gtk.Template.Child()
     inspector_button = Gtk.Template.Child()
-    tool_select = Gtk.Template.Child()
-    tool_rect = Gtk.Template.Child()
-    tool_ellipse = Gtk.Template.Child()
-    tool_diamond = Gtk.Template.Child()
-    tool_line = Gtk.Template.Child()
-    tool_arrow = Gtk.Template.Child()
-    tool_freehand = Gtk.Template.Child()
-    tool_highlighter = Gtk.Template.Child()
-    tool_text = Gtk.Template.Child()
-    tool_frame = Gtk.Template.Child()
-    tool_note = Gtk.Template.Child()
-    tool_eraser = Gtk.Template.Child()
     tool_lock_button = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
@@ -58,6 +46,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas = ChalkboardCanvas()
         self.canvas_overlay.set_child(self.canvas)
         self._text_editor = TextEditorOverlay(self.canvas_overlay)
+
+        self._toolbar = FloatingToolbar(self.canvas)
+        self.canvas_overlay.add_overlay(self._toolbar)
 
         self._zoom_bar = ZoomBar(self.canvas)
         self.canvas_overlay.add_overlay(self._zoom_bar)
@@ -75,26 +66,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._allow_close = False
         self._centered = False
 
-        self._tool_buttons = {
-            Tool.SELECT: self.tool_select,
-            Tool.RECTANGLE: self.tool_rect,
-            Tool.ELLIPSE: self.tool_ellipse,
-            Tool.DIAMOND: self.tool_diamond,
-            Tool.LINE: self.tool_line,
-            Tool.ARROW: self.tool_arrow,
-            Tool.FREEHAND: self.tool_freehand,
-            Tool.HIGHLIGHTER: self.tool_highlighter,
-            Tool.TEXT: self.tool_text,
-            Tool.FRAME: self.tool_frame,
-            Tool.NOTE: self.tool_note,
-            Tool.ERASER: self.tool_eraser,
-        }
-        for tool, button in self._tool_buttons.items():
-            button.connect('toggled', self._on_tool_toggled, tool)
-
         self._setup_actions()
 
-        self.canvas.connect('tool-changed', self._on_canvas_tool_changed)
         self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
@@ -190,16 +163,6 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             except OSError:
                 pass
         return True
-
-    def _on_tool_toggled(self, button: Gtk.ToggleButton, tool: Tool) -> None:
-        if button.get_active():
-            self.canvas.set_tool(tool)
-
-    def _on_canvas_tool_changed(self, _canvas, tool_name: str) -> None:
-        tool = Tool(tool_name)
-        button = self._tool_buttons.get(tool)
-        if button is not None and not button.get_active():
-            button.set_active(True)
 
     def _on_canvas_tool_lock_changed(self, _canvas, locked: bool) -> None:
         if self.tool_lock_button.get_active() != locked:

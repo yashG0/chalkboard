@@ -48,6 +48,7 @@ chalkboard_core_sources = [
   'chalkboard/core/hit_test.py',
   'chalkboard/core/interaction.py',
   'chalkboard/core/math.py',
+  'chalkboard/core/rough.py',
   'chalkboard/core/shape.py',
   'chalkboard/core/snapping.py',
   'chalkboard/core/style.py',
@@ -70,6 +71,7 @@ chalkboard_hud_sources = [
   'chalkboard/hud/__init__.py',
   'chalkboard/hud/export_dialog.py',
   'chalkboard/hud/inspector.py',
+  'chalkboard/hud/toolbar.py',
   'chalkboard/hud/zoom_bar.py',
 ]
 
