@@ -1,6 +1,10 @@
-# Chalkboard
+<p align="center">
+  <img src="data/icons/hicolor/scalable/apps/me.yashgaurkar.Chalkboard.svg" alt="Chalkboard Logo" width="128" height="128">
+</p>
 
-A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.
+<h1 align="center">Chalkboard</h1>
+
+<p align="center">A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.</p>
 
 ## Screenshots
 
