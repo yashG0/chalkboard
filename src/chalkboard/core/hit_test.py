@@ -19,11 +19,6 @@ BEND_HANDLE = 'bend'
 ROTATE_OFFSET_PX = 28.0
 
 
-def _has_fill(shape: Shape) -> bool:
-    fill = (shape.style.fill or '').strip().lower()
-    return bool(fill) and fill != 'transparent'
-
-
 def point_in_shape(
     shape: Shape,
     wx: float,
@@ -66,7 +61,6 @@ def point_in_shape(
         return False
 
     x1, y1, x2, y2 = shape.normalized_bounds()
-    filled = _has_fill(shape)
 
     if shape.type in (ShapeType.TEXT, ShapeType.NOTE, ShapeType.IMAGE):
         return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
@@ -82,18 +76,7 @@ def point_in_shape(
         return in_title or on_edge
 
     if shape.type == ShapeType.RECTANGLE:
-        in_outer = (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
-        if not in_outer:
-            return False
-        if filled:
-            return True
-        near_edge = (
-            abs(lx - x1) <= tol
-            or abs(lx - x2) <= tol
-            or abs(ly - y1) <= tol
-            or abs(ly - y2) <= tol
-        )
-        return near_edge
+        return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
 
     if shape.type == ShapeType.ELLIPSE:
         rx = (x2 - x1) / 2.0
@@ -102,17 +85,7 @@ def point_in_shape(
             return False
         dx = lx - (x1 + rx)
         dy = ly - (y1 + ry)
-        norm_outer = (dx / (rx + tol)) ** 2 + (dy / (ry + tol)) ** 2
-        if norm_outer > 1.0:
-            return False
-        if filled:
-            return True
-        irx = max(0.0, rx - tol)
-        iry = max(0.0, ry - tol)
-        if irx == 0.0 or iry == 0.0:
-            return True
-        norm_inner = (dx / irx) ** 2 + (dy / iry) ** 2
-        return norm_inner >= 1.0
+        return ((dx / (rx + tol)) ** 2 + (dy / (ry + tol)) ** 2) <= 1.0
 
     if shape.type == ShapeType.DIAMOND:
         mx = (x1 + x2) / 2.0
@@ -123,11 +96,10 @@ def point_in_shape(
             bx, by = verts[(i + 1) % 4]
             if distance_to_segment(lx, ly, ax, ay, bx, by) <= tol:
                 return True
-        if filled:
-            rx = (x2 - x1) / 2.0
-            ry = (y2 - y1) / 2.0
-            if rx > 0.0 and ry > 0.0:
-                return (abs(lx - mx) / rx + abs(ly - my) / ry) <= 1.0
+        rx = (x2 - x1) / 2.0
+        ry = (y2 - y1) / 2.0
+        if rx > 0.0 and ry > 0.0:
+            return (abs(lx - mx) / rx + abs(ly - my) / ry) <= 1.0
         return False
 
     return False

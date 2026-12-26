@@ -82,3 +82,72 @@ def edge_autoscroll_velocity(
     elif pointer_y > height - margin:
         vy = -((pointer_y - (height - margin)) / margin) * max_speed
     return (vx, vy)
+
+
+SHAPE_TEXT_PADDING = 10.0
+
+
+def shape_text_font_size(shape: Shape) -> float:
+    """Return the effective font size used inside box/label shapes."""
+    from .shape import ShapeType
+
+    if shape.type == ShapeType.TEXT:
+        return shape.font_size
+    if shape.type == ShapeType.ARROW:
+        return max(12.0, shape.font_size - 4.0)
+    return max(10.0, shape.font_size - 2.0)
+
+
+def shape_text_inner_rect(
+    shape: Shape,
+    padding: float = SHAPE_TEXT_PADDING,
+) -> tuple[float, float, float, float]:
+    """Return world ``(x, y, width, height)`` of the text area inside ``shape``."""
+    x1, y1, x2, y2 = shape.normalized_bounds()
+    w = x2 - x1
+    h = y2 - y1
+    pad_x = min(padding, max(0.0, w * 0.1))
+    pad_y = min(padding, max(0.0, h * 0.1))
+    return (
+        x1 + pad_x,
+        y1 + pad_y,
+        max(20.0, w - pad_x * 2.0),
+        max(20.0, h - pad_y * 2.0),
+    )
+
+
+def compute_shape_text_height(
+    shape: Shape,
+    text: str,
+    padding: float = SHAPE_TEXT_PADDING,
+) -> float:
+    """Compute signed height needed for wrapped ``text`` inside ``shape``."""
+    if not text:
+        return shape.height
+    font_size = shape_text_font_size(shape)
+    inner_w = max(40.0, abs(shape.width) - padding * 2.0)
+    est_chars_per_line = max(4, int(inner_w / max(6.0, font_size * 0.56)))
+    line_count = 0
+    for part in text.split('\n'):
+        if not part:
+            line_count += 1
+        else:
+            line_count += max(1, math.ceil(len(part) / est_chars_per_line))
+    needed_h = line_count * font_size * 1.38 + padding * 2.0 + 4.0
+    if abs(shape.height) >= needed_h:
+        return shape.height
+    return math.copysign(needed_h, shape.height if shape.height else 1.0)
+
+
+def editor_screen_rect(
+    shape_rect: tuple[float, float, float, float],
+    camera: Camera,
+    font_size: float,
+) -> tuple[float, float, float, float, float]:
+    """Map a world text rect to ``(sx, sy, sw, sh, font_px)`` at any zoom."""
+    rx, ry, rw, rh = shape_rect
+    sx, sy = camera.world_to_screen(rx, ry)
+    sw = max(24.0, rw * camera.zoom)
+    sh = max(24.0, rh * camera.zoom)
+    font_px = max(8.0, font_size * camera.zoom)
+    return (sx, sy, sw, sh, font_px)

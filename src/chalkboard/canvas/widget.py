@@ -40,6 +40,7 @@ from ..core.hit_test import (
     shapes_in_marquee,
 )
 from ..core.interaction import (
+    compute_shape_text_height,
     constrain_angle_delta,
     constrain_box_delta,
     ease_out_cubic,
@@ -161,6 +162,8 @@ class ChalkboardCanvas(Gtk.Widget):
         self._bend_initial_offset = 0.0
         self._binding_preview_id: str | None = None
         self._snap_guides: list = []
+        self.editing_shape_id: str | None = None
+        self._edit_text_before: tuple[str, float, float] | None = None
         self._current_stylus_pressure = 0.5
         self._eraser_trail: list[tuple[float, float]] = []
         self._erased_snapshots: list[dict] = []
@@ -429,6 +432,40 @@ class ChalkboardCanvas(Gtk.Widget):
         self.queue_draw()
         return True
 
+    def begin_text_edit(self, shape_id: str) -> None:
+        """Record the pre-edit text snapshot so the entire session is one undo step."""
+        self.editing_shape_id = shape_id or None
+        if shape_id:
+            shape = self.document.get_shape(shape_id)
+            if shape is not None:
+                self._edit_text_before = (shape.text, shape.width, shape.height)
+                self.queue_draw()
+                return
+        self._edit_text_before = None
+        self.queue_draw()
+
+    def preview_shape_text(self, shape_id: str, text: str) -> bool:
+        """Temporarily grow a box shape vertically while typing without adding undo steps."""
+        if not shape_id:
+            return False
+        shape = self.document.get_shape(shape_id)
+        if shape is None or shape.type not in (
+            ShapeType.RECTANGLE,
+            ShapeType.ELLIPSE,
+            ShapeType.DIAMOND,
+            ShapeType.NOTE,
+        ):
+            return False
+        base_h = self._edit_text_before[2] if self._edit_text_before else shape.height
+        needed_h = compute_shape_text_height(shape, text)
+        target_h = needed_h if abs(needed_h) > abs(base_h) else base_h
+        if abs(target_h - shape.height) > 0.5:
+            shape.height = target_h
+            self.document.update_bindings({shape.id})
+            self.queue_draw()
+            return True
+        return False
+
     def commit_text(
         self,
         shape_id: str,
@@ -436,11 +473,18 @@ class ChalkboardCanvas(Gtk.Widget):
         world_y: float,
         text: str,
     ) -> bool:
+        before_snap = self._edit_text_before
+        self.editing_shape_id = None
+        self._edit_text_before = None
         text = text.strip()
         if shape_id:
             existing = self.document.get_shape(shape_id)
             if existing is None:
                 return False
+            if before_snap is None:
+                before_snap = (existing.text, existing.width, existing.height)
+            orig_text, orig_w, orig_h = before_snap
+
             if existing.type == ShapeType.TEXT:
                 if not text:
                     self.history.execute(DeleteShapesCommand(self.document, [shape_id]), self.document)
@@ -448,33 +492,40 @@ class ChalkboardCanvas(Gtk.Widget):
                     self._notify_history_changed()
                     self._notify_selection_changed()
                     return True
-                if text == existing.text:
+                if text == orig_text:
+                    self.queue_draw()
                     return False
                 w, h = estimate_text_size(text, existing.font_size)
-                before = (existing.text, existing.width, existing.height)
-                after = (text, w, h)
-                self.history.execute(UpdateTextCommand(shape_id, before, after), self.document)
+                self.history.execute(
+                    UpdateTextCommand(shape_id, before_snap, (text, w, h)),
+                    self.document,
+                )
                 self._notify_history_changed()
                 self.queue_draw()
                 return True
 
-            # Label on rectangle, ellipse, diamond, or arrow
-            if text == existing.text:
+            # Label/text inside rectangle, ellipse, diamond, note, frame, or arrow
+            if text == orig_text:
+                # Revert any temporary height growth if text is unchanged
+                existing.height = orig_h
+                self.queue_draw()
                 return False
-            new_h = existing.height
-            if existing.type in (ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.DIAMOND) and text:
-                box_w = max(40.0, abs(existing.width) - 20.0)
-                est_chars_per_line = max(4, int(box_w / max(6.0, existing.font_size * 0.52)))
-                line_count = sum(
-                    max(1, math.ceil(len(part) / est_chars_per_line))
-                    for part in (text.splitlines() or [text])
-                )
-                needed_h = line_count * existing.font_size * 1.35 + 24.0
-                if abs(existing.height) < needed_h:
-                    new_h = math.copysign(needed_h, existing.height if existing.height else 1.0)
-            before = (existing.text, existing.width, existing.height)
-            after = (text, existing.width, new_h)
-            self.history.execute(UpdateTextCommand(shape_id, before, after), self.document)
+            new_h = orig_h
+            if existing.type in (
+                ShapeType.RECTANGLE,
+                ShapeType.ELLIPSE,
+                ShapeType.DIAMOND,
+                ShapeType.NOTE,
+            ) and text:
+                probe = existing.clone(new_id=False)
+                probe.height = orig_h
+                new_h = compute_shape_text_height(probe, text)
+            # Restore baseline before executing command so History/apply owns the final state
+            existing.text, existing.width, existing.height = orig_text, orig_w, orig_h
+            self.history.execute(
+                UpdateTextCommand(shape_id, before_snap, (text, orig_w, new_h)),
+                self.document,
+            )
             self._notify_history_changed()
             self.queue_draw()
             return True
@@ -961,6 +1012,13 @@ class ChalkboardCanvas(Gtk.Widget):
 
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
+        if hit is None and len(selected) == 1 and selected[0].type != ShapeType.FRAME:
+            s = selected[0]
+            cx, cy = shape_center(s)
+            lx, ly = rotate_point(wx, wy, cx, cy, -s.rotation)
+            x1, y1, x2, y2 = s.normalized_bounds()
+            if (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol):
+                hit = s
         if hit is not None:
             group_ids = (
                 {s.id for s in self.document.shapes if s.group_id == hit.group_id}
@@ -1431,4 +1489,5 @@ class ChalkboardCanvas(Gtk.Widget):
             eraser_trail=self._eraser_trail or None,
             snap_guides=self._snap_guides or None,
             assets=self.assets or None,
+            editing_shape_id=self.editing_shape_id,
         )

@@ -58,13 +58,71 @@ class TestGeometry(unittest.TestCase):
 
 
 class TestHitTesting(unittest.TestCase):
-    def test_hit_test_rectangle_filled_vs_unfilled(self):
+    def test_hit_test_rectangle_filled_and_unfilled(self):
         unfilled = new_shape(ShapeType.RECTANGLE, 0, 0, 100, 100)
-        self.assertFalse(point_in_shape(unfilled, 50, 50))
+        self.assertTrue(point_in_shape(unfilled, 50, 50))
         self.assertTrue(point_in_shape(unfilled, 0, 50))
+        self.assertFalse(point_in_shape(unfilled, 150, 50))
 
         filled = new_shape(ShapeType.RECTANGLE, 0, 0, 100, 100, style=Style(fill='#ffffff'))
         self.assertTrue(point_in_shape(filled, 50, 50))
+
+    def test_hit_test_unfilled_ellipse_and_diamond_interior(self):
+        unfilled_ellipse = new_shape(ShapeType.ELLIPSE, 0, 0, 100, 60)
+        self.assertTrue(point_in_shape(unfilled_ellipse, 50, 30))
+        self.assertTrue(point_in_shape(unfilled_ellipse, 0, 30))
+        self.assertFalse(point_in_shape(unfilled_ellipse, 2, 2))
+
+        unfilled_diamond = new_shape(ShapeType.DIAMOND, 0, 0, 100, 100)
+        self.assertTrue(point_in_shape(unfilled_diamond, 50, 50))
+        self.assertTrue(point_in_shape(unfilled_diamond, 50, 0))
+        self.assertFalse(point_in_shape(unfilled_diamond, 5, 5))
+
+    def test_task1_regression_create_select_drag_and_handle_priority(self):
+        from chalkboard.canvas.tools import Tool
+        from chalkboard.core.document import Document
+        from chalkboard.core.history import (
+            AddShapesCommand,
+            History,
+            ShapeTransform,
+            TransformShapesCommand,
+        )
+
+        # Simulate creating an unfilled rectangle, ellipse, and diamond
+        for stype in (ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.DIAMOND):
+            doc = Document()
+            history = History()
+            shape = new_shape(stype, 100.0, 100.0, 200.0, 120.0)
+            history.execute(AddShapesCommand([shape]), doc)
+
+            # Default tool after non-freehand draw (unlocked) is SELECT
+            self.assertFalse(Tool.SELECT.is_shape_tool)
+            created = doc.get_shape(shape.id)
+            self.assertEqual(created.style.fill, 'transparent')
+
+            # Dragging in the exact center must hit the unfilled shape
+            cx, cy = shape_center(created)
+            hit = hit_test_shapes(doc.shapes, cx, cy, tolerance=8.0)
+            self.assertIsNotNone(hit)
+            self.assertEqual(hit.id, shape.id)
+
+            # Resize and rotate handles must still be detectable above bounds
+            bounds = created.normalized_bounds()
+            self.assertEqual(hit_test_handle(bounds, bounds[2], bounds[3], zoom=1.0), 'se')
+            handles = selection_handles(bounds, zoom=1.0)
+            rx, ry = handles[ROTATE_HANDLE]
+            self.assertEqual(hit_test_handle(bounds, rx, ry, zoom=1.0), ROTATE_HANDLE)
+
+            # One drag (single TransformShapesCommand) = one undo step back to origin
+            before = {shape.id: ShapeTransform.from_shape(created)}
+            after = {shape.id: ShapeTransform(180.0, 150.0, 200.0, 120.0, 0.0)}
+            history.execute(TransformShapesCommand(before, after), doc)
+            self.assertEqual((doc.get_shape(shape.id).x, doc.get_shape(shape.id).y), (180.0, 150.0))
+
+            history.undo(doc)
+            self.assertEqual((doc.get_shape(shape.id).x, doc.get_shape(shape.id).y), (100.0, 100.0))
+            history.undo(doc)
+            self.assertIsNone(doc.get_shape(shape.id))
 
     def test_hit_test_ellipse(self):
         filled = new_shape(ShapeType.ELLIPSE, 0, 0, 100, 60, style=Style(fill='#3584e4'))

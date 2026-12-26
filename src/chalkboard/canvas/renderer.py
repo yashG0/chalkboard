@@ -285,6 +285,7 @@ def draw_shape(
     dark: bool = False,
     alpha_multiplier: float = 1.0,
     assets: dict[str, bytes] | None = None,
+    skip_text: bool = False,
 ) -> None:
     """Draw a single shape in world coordinates onto ``cr``."""
     opacity = shape.style.opacity * alpha_multiplier
@@ -307,7 +308,8 @@ def draw_shape(
     _apply_stroke_style(cr, shape.style.stroke_style, shape.style.stroke_width)
 
     if shape.type == ShapeType.TEXT:
-        _draw_text(cr, shape, stroke_rgba, opacity)
+        if not skip_text:
+            _draw_text(cr, shape, stroke_rgba, opacity)
         cr.restore()
         return
 
@@ -337,7 +339,7 @@ def draw_shape(
                 _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
             if shape.start_arrow == 'arrow':
                 _draw_arrowhead(cr, x1, y1, from_start[0], from_start[1], shape.style.stroke_width)
-        if shape.text:
+        if shape.text and not skip_text:
             _draw_arrow_label(cr, shape, stroke_rgba, dark=dark, opacity=opacity)
         cr.restore()
         return
@@ -417,7 +419,7 @@ def draw_shape(
         cr.set_line_width(1.0)
         cr.set_dash([])
         cr.stroke()
-        if shape.text:
+        if shape.text and not skip_text:
             _draw_wrapped_shape_text(cr, shape, min_x, min_y, w, h, (0.14, 0.14, 0.15, 1.0), opacity)
         cr.restore()
         return
@@ -449,7 +451,7 @@ def draw_shape(
         else:
             cr.stroke()
 
-    if shape.text:
+    if shape.text and not skip_text:
         cr.set_dash([])
         _draw_wrapped_shape_text(cr, shape, min_x, min_y, w, h, stroke_rgba, opacity)
 
@@ -747,6 +749,7 @@ def render_scene(
     eraser_trail: list[tuple[float, float]] | None = None,
     snap_guides: list | None = None,
     assets: dict[str, bytes] | None = None,
+    editing_shape_id: str | None = None,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(cr, camera, width, height, dark=dark)
@@ -757,20 +760,22 @@ def render_scene(
     cr.scale(camera.zoom, camera.zoom)
     cr.translate(-camera.x, -camera.y)
 
+    def _draw_one(shape: Shape) -> None:
+        if editing_shape_id and shape.id == editing_shape_id:
+            draw_shape(cr, shape, dark=dark, assets=assets, skip_text=True)
+        elif render_cache is not None:
+            render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
+        else:
+            draw_shape(cr, shape, dark=dark, assets=assets)
+
     # Render frames at the bottom, highlighters next, then normal shapes on top
     for shape in shapes:
         if shape.type == ShapeType.FRAME and shape.intersects_rect(visible):
-            if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
-            else:
-                draw_shape(cr, shape, dark=dark, assets=assets)
+            _draw_one(shape)
 
     for shape in shapes:
         if shape.is_highlighter and shape.type != ShapeType.FRAME and shape.intersects_rect(visible):
-            if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
-            else:
-                draw_shape(cr, shape, dark=dark, assets=assets)
+            _draw_one(shape)
 
     for shape in shapes:
         if (
@@ -778,10 +783,7 @@ def render_scene(
             and shape.type != ShapeType.FRAME
             and shape.intersects_rect(visible)
         ):
-            if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
-            else:
-                draw_shape(cr, shape, dark=dark, assets=assets)
+            _draw_one(shape)
 
     if binding_preview_id:
         for shape in shapes:

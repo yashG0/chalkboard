@@ -11,6 +11,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from .canvas.text_overlay import TextEditorOverlay
 from .canvas.widget import ChalkboardCanvas
 from .core.document import Document
+from .core.interaction import (
+    editor_screen_rect,
+    shape_text_font_size,
+    shape_text_inner_rect,
+)
+from .core.shape import ShapeType
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
 from .hud.toolbar import FloatingToolbar
@@ -68,9 +74,11 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self._setup_actions()
 
+        self.canvas.connect('camera-changed', self._on_camera_changed)
         self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
+        self._editing_target: tuple[str, float, float] | None = None
         self.canvas.connect('file-open-requested', lambda _c, p: self._confirm_discard(lambda: self.open_path(p)))
         self.tool_lock_button.connect(
             'toggled',
@@ -177,20 +185,81 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._set_dirty(True)
         self._inspector.sync_from_selection()
 
-    def _on_text_edit_requested(self, _canvas, shape_id: str, wx: float, wy: float) -> None:
+    def _compute_editor_geometry(
+        self,
+        shape_id: str,
+        wx: float,
+        wy: float,
+    ) -> tuple[float, float, float, float, float, bool]:
+        if shape_id:
+            shape = self.canvas.document.get_shape(shape_id)
+            if shape is not None:
+                font_size = shape_text_font_size(shape)
+                if shape.type in (
+                    ShapeType.RECTANGLE,
+                    ShapeType.ELLIPSE,
+                    ShapeType.DIAMOND,
+                    ShapeType.NOTE,
+                ):
+                    inner = shape_text_inner_rect(shape)
+                    sx, sy, sw, sh, font_px = editor_screen_rect(
+                        inner,
+                        self.canvas.camera,
+                        font_size,
+                    )
+                    return sx, sy, sw, sh, font_px, True
+                sx, sy = self.canvas.camera.world_to_screen(wx, wy)
+                font_px = max(8.0, font_size * self.canvas.camera.zoom)
+                return sx, sy, max(120.0, shape.width * self.canvas.camera.zoom), max(32.0, font_px * 1.8), font_px, False
         sx, sy = self.canvas.camera.world_to_screen(wx, wy)
+        font_px = max(8.0, 18.0 * self.canvas.camera.zoom)
+        return sx, sy, 180.0, max(32.0, font_px * 1.8), font_px, False
+
+    def _on_camera_changed(self, _canvas) -> None:
+        if self._text_editor.is_open and self._editing_target is not None:
+            sid, wx, wy = self._editing_target
+            sx, sy, sw, sh, font_px, _centered = self._compute_editor_geometry(sid, wx, wy)
+            dark = Adw.StyleManager.get_default().get_dark()
+            self._text_editor.reposition(sx, sy, sw, sh, font_px=font_px, dark=dark)
+
+    def _on_text_edit_requested(self, _canvas, shape_id: str, wx: float, wy: float) -> None:
+        if self._text_editor.is_open:
+            self._text_editor.close(commit=True)
+
         initial = ''
         if shape_id:
             shape = self.canvas.document.get_shape(shape_id)
             if shape is not None:
                 initial = shape.text
 
+        self._editing_target = (shape_id, wx, wy)
+        self.canvas.begin_text_edit(shape_id)
+        sx, sy, sw, sh, font_px, centered = self._compute_editor_geometry(shape_id, wx, wy)
+        dark = Adw.StyleManager.get_default().get_dark()
+
+        def _on_change(text: str) -> None:
+            if shape_id and self.canvas.preview_shape_text(shape_id, text):
+                nsx, nsy, nsw, nsh, nfont_px, _ = self._compute_editor_geometry(shape_id, wx, wy)
+                self._text_editor.reposition(nsx, nsy, nsw, nsh, font_px=nfont_px, dark=dark)
+
         def _commit(text: str) -> None:
+            self._editing_target = None
             if self.canvas.commit_text(shape_id, wx, wy, text):
                 self._set_dirty(True)
             self.canvas.grab_focus()
 
-        self._text_editor.open(sx, sy, initial, _commit)
+        self._text_editor.open(
+            sx,
+            sy,
+            initial,
+            _commit,
+            width=sw,
+            height=sh,
+            font_px=font_px,
+            centered=centered,
+            dark=dark,
+            on_change=_on_change,
+        )
 
     def _apply_loaded_document(
         self,

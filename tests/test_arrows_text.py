@@ -120,6 +120,83 @@ class TestLabelsAndRendering(unittest.TestCase):
         self.assertIn('Box A', svg)
         self.assertIn('calls', svg)
 
+    def test_task2_shape_text_wrap_growth_and_zoom_alignment(self):
+        from chalkboard.core.interaction import (
+            compute_shape_text_height,
+            editor_screen_rect,
+            shape_text_font_size,
+            shape_text_inner_rect,
+        )
+
+        rect = new_shape(ShapeType.RECTANGLE, 100.0, 200.0, 120.0, 50.0)
+        multiline = 'Line one\nLine two\nLine three\nLine four\nLine five'
+        grown_h = compute_shape_text_height(rect, multiline)
+        self.assertGreater(grown_h, rect.height)
+
+        # Short text must not shrink shape
+        self.assertEqual(compute_shape_text_height(rect, 'Hi'), rect.height)
+
+        # Editor rect stays aligned with world inner rect across zoom levels
+        inner = shape_text_inner_rect(rect)
+        font_sz = shape_text_font_size(rect)
+        for zoom in (0.25, 0.5, 1.0, 2.5, 4.0):
+            cam = Camera(x=50.0, y=100.0, zoom=zoom)
+            sx, sy, sw, sh, font_px = editor_screen_rect(inner, cam, font_sz)
+            expected_sx, expected_sy = cam.world_to_screen(inner[0], inner[1])
+            self.assertAlmostEqual(sx, expected_sx, places=6)
+            self.assertAlmostEqual(sy, expected_sy, places=6)
+            self.assertAlmostEqual(sw, max(24.0, inner[2] * zoom), places=6)
+            self.assertAlmostEqual(sh, max(24.0, inner[3] * zoom), places=6)
+            self.assertAlmostEqual(font_px, max(8.0, font_sz * zoom), places=6)
+
+    def test_task2_text_ownership_single_undo_and_exports(self):
+        from chalkboard.core.changes import UpdateShape
+        from chalkboard.core.history import UpdateTextCommand
+        from chalkboard.core.interaction import compute_shape_text_height
+        from chalkboard.io.json import dumps_document, loads_document
+        from chalkboard.io.png import export_png_bytes
+
+        for stype in (ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.DIAMOND):
+            doc = Document()
+            history = History()
+            shape = new_shape(stype, 40.0, 40.0, 120.0, 60.0)
+            doc.add_shape(shape)
+
+            # One editing session (with live height growth) = one undo step
+            before = ('', shape.width, shape.height)
+            new_text = 'First line\nSecond line\nThird line\nFourth line'
+            new_h = compute_shape_text_height(shape, new_text)
+            history.execute(UpdateTextCommand(shape.id, before, (new_text, shape.width, new_h)), doc)
+
+            edited = doc.get_shape(shape.id)
+            self.assertEqual(edited.text, new_text)
+            self.assertGreater(edited.height, 60.0)
+
+            # Text moves, copies, and deletes with its shape
+            doc.apply([UpdateShape(shape_id=shape.id, fields={'x': 120.0, 'y': 90.0})])
+            self.assertEqual(doc.get_shape(shape.id).text, new_text)
+            cloned = doc.get_shape(shape.id).clone(dx=10.0, dy=10.0, new_id=True)
+            self.assertEqual(cloned.text, new_text)
+
+            # Save/reopen JSON preserves multi-line shape text
+            loaded, _cam = loads_document(dumps_document(doc))
+            self.assertEqual(loaded.get_shape(shape.id).text, new_text)
+
+            # SVG exports multi-line tspans and PNG exports cleanly
+            svg = export_svg_string(doc)
+            ET.fromstring(svg)
+            self.assertIn('<tspan', svg)
+            self.assertIn('First line', svg)
+            self.assertIn('Fourth line', svg)
+            png = export_png_bytes(doc, scale=1)
+            self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+
+            # Undo restores exact pre-edit text and height in one step
+            history.undo(doc)
+            reverted = doc.get_shape(shape.id)
+            self.assertEqual(reverted.text, '')
+            self.assertEqual(reverted.height, 60.0)
+
 
 if __name__ == '__main__':
     unittest.main()

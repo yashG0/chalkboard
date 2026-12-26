@@ -243,10 +243,17 @@ def _shape_to_svg(
         cx = x1 + w / 2.0
         cy = y1 + h / 2.0
         fs = max(10.0, shape.font_size - 2.0)
+        lines = shape.text.split('\n')
+        line_h = fs * 1.35
+        start_y = cy - ((len(lines) - 1) * line_h) / 2.0 + fs * 0.35
+        tspans = ''.join(
+            f'<tspan x="{cx:.2f}" dy="{"0" if idx == 0 else f"{line_h:.2f}"}">{escape(line)}</tspan>'
+            for idx, line in enumerate(lines)
+        )
         label = (
-            f'\n  <text x="{cx:.2f}" y="{cy + fs * 0.35:.2f}" text-anchor="middle"'
+            f'\n  <text x="{cx:.2f}" y="{start_y:.2f}" text-anchor="middle"'
             f' fill={quoteattr(stroke)} font-family="sans-serif"'
-            f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{escape(shape.text)}</text>'
+            f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{tspans}</text>'
         )
         return body + label
     return body
