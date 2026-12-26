@@ -3,6 +3,16 @@
 
 from gi.repository import Gdk, GLib, Gtk
 
+from ..core.style import FONT_FAMILY_TO_CSS, normalize_font_family
+
+
+def _gtk_justification(align: str) -> Gtk.Justification:
+    if align == 'center':
+        return Gtk.Justification.CENTER
+    if align == 'right':
+        return Gtk.Justification.RIGHT
+    return Gtk.Justification.LEFT
+
 
 class TextEditorOverlay:
     """Manages an inline ``Gtk.TextView`` positioned inside a ``Gtk.Overlay``."""
@@ -16,6 +26,9 @@ class TextEditorOverlay:
         self._on_change = None
         self._closing = False
         self._pending_close_id = 0
+        self._font_px = 16.0
+        self._font_family = 'sans'
+        self._align = 'left'
 
     @property
     def is_open(self) -> bool:
@@ -31,6 +44,8 @@ class TextEditorOverlay:
         width: float = 180.0,
         height: float = 36.0,
         font_px: float = 16.0,
+        font_family: str = 'sans',
+        align: str | None = None,
         centered: bool = False,
         dark: bool = False,
         on_change=None,
@@ -39,18 +54,21 @@ class TextEditorOverlay:
         self.close(commit=True)
         self._on_commit = on_commit
         self._on_change = on_change
+        eff_align = align if align in ('left', 'center', 'right') else ('center' if centered else 'left')
+        eff_family = normalize_font_family(font_family)
 
         view = Gtk.TextView()
         view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         view.set_accepts_tab(False)
-        view.set_justification(Gtk.Justification.CENTER if centered else Gtk.Justification.LEFT)
+        view.set_justification(_gtk_justification(eff_align))
         view.set_hexpand(True)
         view.set_vexpand(True)
         view.set_valign(Gtk.Align.CENTER if centered else Gtk.Align.START)
         view.set_top_margin(0 if centered else 4)
         view.set_bottom_margin(0 if centered else 4)
-        view.set_left_margin(2 if centered else 4)
-        view.set_right_margin(2 if centered else 4)
+        view.set_left_margin(0)
+        view.set_right_margin(0)
+        view.set_cursor_visible(True)
         view.add_css_class('chalkboard-inline-editor')
 
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -68,11 +86,16 @@ class TextEditorOverlay:
         buf.connect('changed', self._on_buffer_changed)
 
         self._css_provider = Gtk.CssProvider()
-        self._apply_css(font_px=font_px, dark=dark)
-        view.get_style_context().add_provider(
-            self._css_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-        )
+        self._font_family = eff_family
+        self._align = eff_align
+        self._apply_css(font_px=font_px, font_family=eff_family, dark=dark)
+        display = self._overlay.get_display()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display,
+                self._css_provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
 
         # Esc finishes and keeps the text; Enter inserts a newline naturally.
         key = Gtk.EventControllerKey.new()
@@ -86,7 +109,17 @@ class TextEditorOverlay:
 
         self._container = container
         self._view = view
-        self.reposition(screen_x, screen_y, width, height, font_px=font_px, dark=dark)
+        self._font_px = font_px
+        self.reposition(
+            screen_x,
+            screen_y,
+            width,
+            height,
+            font_px=font_px,
+            font_family=eff_family,
+            align=eff_align,
+            dark=dark,
+        )
         self._overlay.add_overlay(container)
         view.grab_focus()
 
@@ -98,21 +131,26 @@ class TextEditorOverlay:
         else:
             buf.place_cursor(buf.get_end_iter())
 
-    def _apply_css(self, *, font_px: float, dark: bool) -> None:
+    def _apply_css(self, *, font_px: float, font_family: str = 'sans', dark: bool) -> None:
         if self._css_provider is None:
             return
         fg = '#f0f0f2' if dark else '#222222'
+        css_family = FONT_FAMILY_TO_CSS.get(normalize_font_family(font_family), 'sans-serif')
         css = (
             f'textview.chalkboard-inline-editor, '
             f'textview.chalkboard-inline-editor text {{ '
             f'background-color: transparent; '
             f'color: {fg}; '
             f'caret-color: {fg}; '
-            f'font-family: Sans; '
-            f'font-size: {font_px:.2f}px; '
+            f'font-family: {css_family}; '
+            f'font-size: {font_px:.2f}pt; '
             f'}}'
         )
         self._css_provider.load_from_data(css.encode('utf-8'))
+
+    def get_current_text(self) -> str:
+        """Return the current text inside the active editor (empty if closed)."""
+        return self._get_text()
 
     def reposition(
         self,
@@ -122,16 +160,29 @@ class TextEditorOverlay:
         height: float,
         *,
         font_px: float | None = None,
+        font_family: str | None = None,
+        align: str | None = None,
         dark: bool = False,
     ) -> None:
-        """Update overlay geometry and font size (e.g. after zoom/pan or growth)."""
+        """Update overlay geometry, font, and alignment without closing the editor."""
         if self._container is None or self._view is None:
             return
+        w = max(24, int(round(width)))
+        h = max(24, int(round(height)))
         self._container.set_margin_start(int(round(screen_x)))
         self._container.set_margin_top(int(round(screen_y)))
-        self._container.set_size_request(max(24, int(round(width))), max(24, int(round(height))))
-        if font_px is not None:
-            self._apply_css(font_px=font_px, dark=dark)
+        self._container.set_size_request(w, h)
+        eff_font = font_px if font_px is not None else self._font_px
+        self._font_px = eff_font
+        if font_family is not None:
+            self._font_family = normalize_font_family(font_family)
+        if align in ('left', 'center', 'right'):
+            self._align = align
+            self._view.set_justification(_gtk_justification(align))
+        min_line_h = max(24, int(round(eff_font * (96.0 / 72.0) * 1.38)))
+        self._view.set_size_request(w, min(h, min_line_h))
+        if font_px is not None or font_family is not None:
+            self._apply_css(font_px=eff_font, font_family=self._font_family, dark=dark)
 
     def _get_text(self) -> str:
         if self._view is None:
@@ -174,6 +225,7 @@ class TextEditorOverlay:
             return
         self._closing = True
         container = self._container
+        css_provider = self._css_provider
         callback = self._on_commit
         text = self._get_text()
         self._container = None
@@ -182,6 +234,10 @@ class TextEditorOverlay:
         self._on_change = None
         self._css_provider = None
 
+        if css_provider is not None:
+            display = self._overlay.get_display()
+            if display is not None:
+                Gtk.StyleContext.remove_provider_for_display(display, css_provider)
         if container is not None:
             self._overlay.remove_overlay(container)
         self._closing = False

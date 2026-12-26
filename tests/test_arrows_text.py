@@ -121,6 +121,7 @@ class TestLabelsAndRendering(unittest.TestCase):
         self.assertIn('calls', svg)
 
     def test_task2_shape_text_wrap_growth_and_zoom_alignment(self):
+        from chalkboard.canvas.renderer import measure_shape_text_height, measure_wrapped_text_height
         from chalkboard.core.interaction import (
             compute_shape_text_height,
             editor_screen_rect,
@@ -130,16 +131,39 @@ class TestLabelsAndRendering(unittest.TestCase):
 
         rect = new_shape(ShapeType.RECTANGLE, 100.0, 200.0, 120.0, 50.0)
         multiline = 'Line one\nLine two\nLine three\nLine four\nLine five'
-        grown_h = compute_shape_text_height(rect, multiline)
+        grown_h = measure_shape_text_height(rect, multiline)
         self.assertGreater(grown_h, rect.height)
 
-        # Short text must not shrink shape
-        self.assertEqual(compute_shape_text_height(rect, 'Hi'), rect.height)
+        # Core helper requires Pango-measured height (no character-count fallback)
+        with self.assertRaises(ValueError):
+            compute_shape_text_height(rect, multiline)
+
+        # Short text must not shrink a box that already fits it
+        tall_rect = new_shape(ShapeType.RECTANGLE, 100.0, 200.0, 120.0, 60.0)
+        self.assertEqual(measure_shape_text_height(tall_rect, 'Hi'), tall_rect.height)
+
+        # Wide letters wrap taller than the same count of narrow letters
+        wide_h = measure_wrapped_text_height('W' * 24, 100.0, 16.0, 'sans', 'center')
+        narrow_h = measure_wrapped_text_height('i' * 24, 100.0, 16.0, 'sans', 'center')
+        self.assertGreater(wide_h, narrow_h)
+
+        # Long unbroken word and Devanagari (Hindi) text grow taller than 1 line
+        one_line_h = measure_wrapped_text_height('a', 100.0, 16.0, 'sans', 'center')
+        long_word_h = measure_wrapped_text_height('Supercalifragilisticexpialidocious', 100.0, 16.0, 'sans', 'center')
+        self.assertGreater(long_word_h, one_line_h)
+
+        hindi = 'नमस्ते दुनिया यह एक लंबा हिंदी वाक्य है जो कई पंक्तियों में लपेटा जाएगा'
+        hindi_h = measure_wrapped_text_height(hindi, 100.0, 16.0, 'sans', 'center')
+        self.assertGreater(hindi_h, one_line_h)
+
+        # Explicit newlines increase height even with short/empty lines
+        explicit_h = measure_wrapped_text_height('a\n\nb\nc', 200.0, 16.0, 'sans', 'center')
+        self.assertGreater(explicit_h, one_line_h * 3.0)
 
         # Editor rect stays aligned with world inner rect across zoom levels
         inner = shape_text_inner_rect(rect)
         font_sz = shape_text_font_size(rect)
-        for zoom in (0.25, 0.5, 1.0, 2.5, 4.0):
+        for zoom in (0.25, 0.5, 1.0, 2.0, 2.5, 4.0):
             cam = Camera(x=50.0, y=100.0, zoom=zoom)
             sx, sy, sw, sh, font_px = editor_screen_rect(inner, cam, font_sz)
             expected_sx, expected_sy = cam.world_to_screen(inner[0], inner[1])
@@ -150,9 +174,9 @@ class TestLabelsAndRendering(unittest.TestCase):
             self.assertAlmostEqual(font_px, max(8.0, font_sz * zoom), places=6)
 
     def test_task2_text_ownership_single_undo_and_exports(self):
+        from chalkboard.canvas.renderer import measure_shape_text_height
         from chalkboard.core.changes import UpdateShape
         from chalkboard.core.history import UpdateTextCommand
-        from chalkboard.core.interaction import compute_shape_text_height
         from chalkboard.io.json import dumps_document, loads_document
         from chalkboard.io.png import export_png_bytes
 
@@ -165,7 +189,7 @@ class TestLabelsAndRendering(unittest.TestCase):
             # One editing session (with live height growth) = one undo step
             before = ('', shape.width, shape.height)
             new_text = 'First line\nSecond line\nThird line\nFourth line'
-            new_h = compute_shape_text_height(shape, new_text)
+            new_h = measure_shape_text_height(shape, new_text)
             history.execute(UpdateTextCommand(shape.id, before, (new_text, shape.width, new_h)), doc)
 
             edited = doc.get_shape(shape.id)
@@ -182,12 +206,13 @@ class TestLabelsAndRendering(unittest.TestCase):
             loaded, _cam = loads_document(dumps_document(doc))
             self.assertEqual(loaded.get_shape(shape.id).text, new_text)
 
-            # SVG exports multi-line tspans and PNG exports cleanly
+            # SVG exports multi-line tspans matching Pango wrapping and PNG exports cleanly
             svg = export_svg_string(doc)
-            ET.fromstring(svg)
+            root = ET.fromstring(svg)
             self.assertIn('<tspan', svg)
-            self.assertIn('First line', svg)
-            self.assertIn('Fourth line', svg)
+            full_svg_text = ''.join(root.itertext())
+            self.assertIn('First line', full_svg_text)
+            self.assertIn('Fourth line', full_svg_text)
             png = export_png_bytes(doc, scale=1)
             self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
 

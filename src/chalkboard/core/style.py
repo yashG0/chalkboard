@@ -7,9 +7,81 @@ from enum import StrEnum
 from .math import clamp
 
 DEFAULT_STROKE = '#222222'
+DEFAULT_DARK_STROKE_HEX = '#f0f0f2'
+DEFAULT_LIGHT_STROKE_HEXES = frozenset({'#222222', '#222', '#1e1e1e', '#000000', '#000'})
 DEFAULT_FILL = 'transparent'
 DEFAULT_STROKE_WIDTH = 2.0
 DEFAULT_OPACITY = 1.0
+DEFAULT_FONT_FAMILY = 'sans'
+DEFAULT_FONT_SIZE = 18.0
+
+FONT_FAMILIES: tuple[tuple[str, str], ...] = (
+    ('sans', 'Sans'),
+    ('serif', 'Serif'),
+    ('mono', 'Mono'),
+)
+FONT_FAMILY_TO_PANGO: dict[str, str] = {
+    'sans': 'Sans',
+    'serif': 'Serif',
+    'mono': 'Monospace',
+}
+FONT_FAMILY_TO_CSS: dict[str, str] = {
+    'sans': 'sans-serif',
+    'serif': 'serif',
+    'mono': 'monospace',
+}
+TEXT_SIZE_PRESETS: tuple[tuple[str, float], ...] = (
+    ('S', 14.0),
+    ('M', 18.0),
+    ('L', 24.0),
+    ('XL', 32.0),
+)
+TEXT_ALIGNMENTS: tuple[str, ...] = ('left', 'center', 'right')
+
+
+def normalize_font_family(value: str | None) -> str:
+    """Normalize a font family key to ``'sans'``, ``'serif'``, or ``'mono'``."""
+    if isinstance(value, str):
+        key = value.strip().lower()
+        if key in FONT_FAMILY_TO_PANGO:
+            return key
+    return DEFAULT_FONT_FAMILY
+
+
+def normalize_text_align(value: str | None) -> str | None:
+    """Normalize an explicit horizontal text alignment, or return ``None``."""
+    if isinstance(value, str):
+        key = value.strip().lower()
+        if key in TEXT_ALIGNMENTS:
+            return key
+    return None
+
+
+def effective_text_align(shape_type: str, text_align: str | None) -> str:
+    """Return effective horizontal text alignment for ``shape_type``."""
+    norm = normalize_text_align(text_align)
+    if norm is not None:
+        return norm
+    key = getattr(shape_type, 'value', shape_type)
+    return 'left' if key == 'text' else 'center'
+
+
+def match_size_preset(font_size: float) -> str | None:
+    """Return ``'S'|'M'|'L'|'XL'`` when ``font_size`` matches a preset, else ``None``."""
+    for label, preset_size in TEXT_SIZE_PRESETS:
+        if abs(font_size - preset_size) < 1e-3:
+            return label
+    return None
+
+
+def compute_active_choice(values: list[str | None]) -> str | None:
+    """Return the shared value when all items agree, else ``None``."""
+    if not values:
+        return None
+    first = values[0]
+    if all(v == first for v in values):
+        return first
+    return None
 
 # Cohesive GNOME / whiteboard color palettes
 STROKE_PALETTE = (
@@ -125,3 +197,141 @@ class Style:
             stroke_style=data.get('stroke_style', StrokeStyle.SOLID),
             rough=bool(data.get('rough', False)),
         )
+
+
+def resolve_swatch_color(color: str, dark: bool) -> str:
+    """Return the visual hex color a swatch actually draws in light/dark mode."""
+    if dark and color.strip().lower() in DEFAULT_LIGHT_STROKE_HEXES:
+        return DEFAULT_DARK_STROKE_HEX
+    return color
+
+
+def compute_active_swatch(values: list[str], fallback: str) -> str | None:
+    """Return the shared normalized color to ring, or ``None`` if selection differs."""
+    if not values:
+        return fallback.strip().lower()
+    normalized = {v.strip().lower() for v in values}
+    if len(normalized) == 1:
+        return next(iter(normalized))
+    return None
+
+
+@dataclass(frozen=True)
+class InspectorSections:
+    """Which inspector sections should be visible for the current context."""
+
+    stroke: bool = False
+    fill: bool = False
+    stroke_width: bool = False
+    stroke_style: bool = False
+    rough: bool = False
+    text_options: bool = False
+    opacity: bool = False
+    layers: bool = False
+    align: bool = False
+    distribute: bool = False
+
+    @property
+    def visible(self) -> bool:
+        return (
+            self.stroke
+            or self.fill
+            or self.stroke_width
+            or self.stroke_style
+            or self.rough
+            or self.text_options
+            or self.opacity
+            or self.layers
+            or self.align
+            or self.distribute
+        )
+
+
+_TOOL_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
+    # tool: (stroke, fill, stroke_width, stroke_style, rough)
+    'rectangle': (True, True, True, True, True),
+    'ellipse': (True, True, True, True, True),
+    'diamond': (True, True, True, True, True),
+    'line': (True, False, True, True, True),
+    'arrow': (True, False, True, True, True),
+    'freehand': (True, False, True, True, False),
+    'highlighter': (True, False, True, False, False),
+    'text': (True, False, False, False, False),
+    'note': (False, True, False, False, False),
+}
+
+_SHAPE_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
+    # ShapeType.value: (stroke, fill, stroke_width, stroke_style, rough)
+    'rectangle': (True, True, True, True, True),
+    'ellipse': (True, True, True, True, True),
+    'diamond': (True, True, True, True, True),
+    'line': (True, False, True, True, True),
+    'arrow': (True, False, True, True, True),
+    'freehand': (True, False, True, True, False),
+    'text': (True, False, False, False, False),
+    'note': (False, True, False, False, False),
+    'frame': (False, False, False, False, False),
+    'image': (False, False, False, False, False),
+}
+
+
+def compute_inspector_sections(
+    active_tool: str,
+    selected_types: list[str],
+    *,
+    has_text: bool = False,
+    editing: bool = False,
+    force_open: bool = False,
+) -> InspectorSections:
+    """Compute which inspector sections apply for ``active_tool`` and ``selected_types``."""
+    count = len(selected_types)
+    if count == 0:
+        caps = _TOOL_CAPABILITIES.get(active_tool)
+        if caps is None:
+            if force_open:
+                return InspectorSections(
+                    stroke=True,
+                    fill=True,
+                    stroke_width=True,
+                    stroke_style=True,
+                    rough=True,
+                    text_options=editing,
+                )
+            return InspectorSections(text_options=editing)
+        stroke, fill, width, s_style, rough = caps
+        return InspectorSections(
+            stroke=stroke,
+            fill=fill,
+            stroke_width=width,
+            stroke_style=s_style,
+            rough=rough,
+            text_options=editing or active_tool == 'text',
+        )
+
+    stroke = fill = width = s_style = rough = False
+    has_text_shape = False
+    for stype in selected_types:
+        key = getattr(stype, 'value', stype)
+        if key == 'text':
+            has_text_shape = True
+        c_stroke, c_fill, c_width, c_style, c_rough = _SHAPE_CAPABILITIES.get(
+            key, (False, False, False, False, False)
+        )
+        stroke = stroke or c_stroke
+        fill = fill or c_fill
+        width = width or c_width
+        s_style = s_style or c_style
+        rough = rough or c_rough
+
+    return InspectorSections(
+        stroke=stroke,
+        fill=fill,
+        stroke_width=width,
+        stroke_style=s_style,
+        rough=rough,
+        text_options=editing or has_text_shape or has_text,
+        opacity=True,
+        layers=True,
+        align=count >= 2,
+        distribute=count >= 3,
+    )

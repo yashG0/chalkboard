@@ -6,11 +6,67 @@ import math
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
+from ..canvas.renderer import measure_text_shape_size, wrap_text_lines_pango
 from ..core.document import Document
 from ..core.freehand import smooth_midpoint_curves
 from ..core.geometry import arrow_control_point, arrow_midpoint, shape_center
+from ..core.interaction import SHAPE_TEXT_PADDING, shape_text_font_size
 from ..core.shape import Shape, ShapeType
-from ..core.style import StrokeStyle
+from ..core.style import (
+    FONT_FAMILY_TO_CSS,
+    StrokeStyle,
+    effective_text_align,
+    normalize_font_family,
+)
+
+
+def _svg_text_anchor(align: str) -> str:
+    if align == 'left':
+        return 'start'
+    if align == 'right':
+        return 'end'
+    return 'middle'
+
+
+def _svg_font_family(font_family: str) -> str:
+    return FONT_FAMILY_TO_CSS.get(normalize_font_family(font_family), 'sans-serif')
+
+
+def _svg_box_text(
+    shape: Shape,
+    x1: float,
+    y1: float,
+    w: float,
+    h: float,
+    fill_color: str,
+    op_attr: str,
+    tf_attr: str,
+) -> str:
+    pad = SHAPE_TEXT_PADDING
+    max_w = max(20.0, w - pad * 2.0)
+    fs = shape_text_font_size(shape)
+    align = effective_text_align(shape.type.value, shape.text_align)
+    family = _svg_font_family(shape.font_family)
+    anchor = _svg_text_anchor(align)
+    lines = wrap_text_lines_pango(shape.text, max_w, fs, shape.font_family, align) or ['']
+    line_h = fs * (96.0 / 72.0) * 1.25
+    cy = y1 + h / 2.0
+    start_y = cy - ((len(lines) - 1) * line_h) / 2.0 + fs * 0.45
+    if align == 'left':
+        tx = x1 + pad
+    elif align == 'right':
+        tx = x1 + w - pad
+    else:
+        tx = x1 + w / 2.0
+    tspans = ''.join(
+        f'<tspan x="{tx:.2f}" dy="{"0" if idx == 0 else f"{line_h:.2f}"}">{escape(line)}</tspan>'
+        for idx, line in enumerate(lines)
+    )
+    return (
+        f'\n  <text x="{tx:.2f}" y="{start_y:.2f}" text-anchor="{anchor}"'
+        f' fill={quoteattr(fill_color)} font-family={quoteattr(family)}'
+        f' font-size="{fs:.2f}pt"{op_attr}{tf_attr}>{tspans}</text>'
+    )
 
 DEFAULT_EXPORT_PADDING = 24.0
 _DEFAULT_LIGHT_BG = '#fafafa'
@@ -94,6 +150,7 @@ def _shape_to_svg(
     shape: Shape,
     *,
     dark: bool = False,
+    transparent: bool = False,
     assets: dict[str, bytes] | None = None,
 ) -> str:
     stroke = _stroke_color(shape.style.stroke, dark)
@@ -131,11 +188,29 @@ def _shape_to_svg(
             parts.append(_arrowhead_svg(x1, y1, from_start[0], from_start[1], stroke, sw, opacity))
         if shape.text:
             mx, my = arrow_midpoint(x1, y1, x2, y2, shape.curve_offset)
-            fs = max(12.0, shape.font_size - 4.0)
+            fs = shape_text_font_size(shape)
+            family = _svg_font_family(shape.font_family)
+            lines = shape.text.split('\n')
+            tw, th = measure_text_shape_size(shape.text, fs, shape.font_family)
+            line_h = th / max(1, len(lines))
+            pill_w = tw + 14.0
+            pill_h = th + 6.0
+            if not transparent:
+                bg = _DEFAULT_DARK_BG if dark else _DEFAULT_LIGHT_BG
+                parts.append(
+                    f'  <rect x="{mx - pill_w / 2.0:.2f}" y="{my - pill_h / 2.0:.2f}"'
+                    f' width="{pill_w:.2f}" height="{pill_h:.2f}" rx="6" ry="6"'
+                    f' fill="{bg}"{op_attr} />'
+                )
+            start_y = my - ((len(lines) - 1) * line_h) / 2.0 + fs * 0.45
+            tspans = ''.join(
+                f'<tspan x="{mx:.2f}" dy="{"0" if idx == 0 else f"{line_h:.2f}"}">{escape(line)}</tspan>'
+                for idx, line in enumerate(lines)
+            )
             parts.append(
-                f'  <text x="{mx:.2f}" y="{my + fs * 0.35:.2f}" text-anchor="middle"'
-                f' fill={quoteattr(stroke)} font-family="sans-serif"'
-                f' font-size="{fs:.2f}"{op_attr}>{escape(shape.text)}</text>'
+                f'  <text x="{mx:.2f}" y="{start_y:.2f}" text-anchor="middle"'
+                f' fill={quoteattr(stroke)} font-family={quoteattr(family)}'
+                f' font-size="{fs:.2f}pt"{op_attr}>{tspans}</text>'
             )
         return '\n'.join(parts)
 
@@ -161,15 +236,25 @@ def _shape_to_svg(
         if not shape.text:
             return ''
         lines = shape.text.splitlines()
+        align = effective_text_align(shape.type.value, shape.text_align)
+        anchor = _svg_text_anchor(align)
+        family = _svg_font_family(shape.font_family)
+        if align == 'center':
+            tx = shape.x + shape.width / 2.0
+        elif align == 'right':
+            tx = shape.x + shape.width
+        else:
+            tx = shape.x
+        line_h = shape.font_size * (96.0 / 72.0) * 1.25
         tspans = []
         for idx, line in enumerate(lines):
-            dy = '0' if idx == 0 else f'{shape.font_size * 1.3:.2f}'
-            tspans.append(f'<tspan x="{shape.x:.2f}" dy="{dy}">{escape(line)}</tspan>')
-        baseline_y = shape.y + shape.font_size
+            dy = '0' if idx == 0 else f'{line_h:.2f}'
+            tspans.append(f'<tspan x="{tx:.2f}" dy="{dy}">{escape(line)}</tspan>')
+        baseline_y = shape.y + shape.font_size * (96.0 / 72.0)
         return (
-            f'  <text x="{shape.x:.2f}" y="{baseline_y:.2f}"'
-            f' fill={quoteattr(stroke)} font-family="sans-serif"'
-            f' font-size="{shape.font_size:.2f}"{op_attr}{tf_attr}>'
+            f'  <text x="{tx:.2f}" y="{baseline_y:.2f}" text-anchor="{anchor}"'
+            f' fill={quoteattr(stroke)} font-family={quoteattr(family)}'
+            f' font-size="{shape.font_size:.2f}pt"{op_attr}{tf_attr}>'
             + ''.join(tspans)
             + '</text>'
         )
@@ -201,8 +286,8 @@ def _shape_to_svg(
         return (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
             f' fill="rgba(0,0,0,0.03)" stroke="rgba(0,0,0,0.3)" stroke-width="1.5"{op_attr} />\n'
-            f'  <text x="{x1:.2f}" y="{y1 - 6.0:.2f}" font-family="sans-serif"'
-            f' font-weight="bold" font-size="12" fill="#444444"{op_attr}>{title}</text>'
+            f'  <text x="{x1:.2f}" y="{y1 - 10.0:.2f}" font-family="sans-serif"'
+            f' font-weight="bold" font-size="11pt" fill="#444444"{op_attr}>{title}</text>'
         )
 
     if shape.type == ShapeType.NOTE:
@@ -212,14 +297,7 @@ def _shape_to_svg(
             f' fill={quoteattr(note_fill)} stroke="rgba(0,0,0,0.15)" stroke-width="1.0"{op_attr}{tf_attr} />'
         )
         if shape.text:
-            cx = x1 + w / 2.0
-            cy = y1 + h / 2.0
-            fs = max(10.0, shape.font_size - 2.0)
-            body += (
-                f'\n  <text x="{cx:.2f}" y="{cy + fs * 0.35:.2f}" text-anchor="middle"'
-                f' fill="#242426" font-family="sans-serif"'
-                f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{escape(shape.text)}</text>'
-            )
+            body += _svg_box_text(shape, x1, y1, w, h, '#242426', op_attr, tf_attr)
         return body
 
     if shape.type == ShapeType.RECTANGLE:
@@ -240,22 +318,7 @@ def _shape_to_svg(
         return ''
 
     if shape.text:
-        cx = x1 + w / 2.0
-        cy = y1 + h / 2.0
-        fs = max(10.0, shape.font_size - 2.0)
-        lines = shape.text.split('\n')
-        line_h = fs * 1.35
-        start_y = cy - ((len(lines) - 1) * line_h) / 2.0 + fs * 0.35
-        tspans = ''.join(
-            f'<tspan x="{cx:.2f}" dy="{"0" if idx == 0 else f"{line_h:.2f}"}">{escape(line)}</tspan>'
-            for idx, line in enumerate(lines)
-        )
-        label = (
-            f'\n  <text x="{cx:.2f}" y="{start_y:.2f}" text-anchor="middle"'
-            f' fill={quoteattr(stroke)} font-family="sans-serif"'
-            f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{tspans}</text>'
-        )
-        return body + label
+        return body + _svg_box_text(shape, x1, y1, w, h, stroke, op_attr, tf_attr)
     return body
 
 
@@ -288,7 +351,7 @@ def export_svg_string(
         )
 
     for shape in document.shapes:
-        svg_shape = _shape_to_svg(shape, dark=dark, assets=assets)
+        svg_shape = _shape_to_svg(shape, dark=dark, transparent=transparent, assets=assets)
         if svg_shape:
             lines.append(svg_shape)
 

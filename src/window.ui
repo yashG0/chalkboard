@@ -6,6 +6,8 @@
     <property name="title" translatable="yes">Chalkboard</property>
     <property name="default-width">1240</property>
     <property name="default-height">760</property>
+    <property name="width-request">520</property>
+    <property name="height-request">420</property>
     <property name="content">
       <object class="AdwToolbarView">
         <child type="top">
@@ -28,7 +30,7 @@
               <object class="GtkToggleButton" id="inspector_button">
                 <property name="icon-name">document-properties-symbolic</property>
                 <property name="tooltip-text" translatable="yes">Style Inspector</property>
-                <property name="active">False</property>
+                <property name="active">True</property>
               </object>
             </child>
             <child type="end">
@@ -97,26 +99,10 @@
       </item>
     </section>
     <section>
-      <submenu>
-        <attribute name="label" translatable="yes">_Theme</attribute>
-        <item>
-          <attribute name="label" translatable="yes">Follow System</attribute>
-          <attribute name="action">app.color-scheme</attribute>
-          <attribute name="target">default</attribute>
-        </item>
-        <item>
-          <attribute name="label" translatable="yes">Light</attribute>
-          <attribute name="action">app.color-scheme</attribute>
-          <attribute name="target">light</attribute>
-        </item>
-        <item>
-          <attribute name="label" translatable="yes">Dark</attribute>
-          <attribute name="action">app.color-scheme</attribute>
-          <attribute name="target">dark</attribute>
-        </item>
-      </submenu>
-    </section>
-    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Preferences</attribute>
+        <attribute name="action">app.preferences</attribute>
+      </item>
       <item>
         <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
         <attribute name="action">app.shortcuts</attribute>

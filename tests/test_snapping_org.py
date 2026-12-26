@@ -108,9 +108,45 @@ class TestFramesNotesGroupsAndLocks(unittest.TestCase):
             render_scene(ctx, cam, [frame, note], 320, 240, dark=dark, selected_ids={note.id}, snap_guides=guides)
             self.assertGreater(sum(surf.get_data()), 0)
 
+        import xml.etree.ElementTree as ET
+
         svg = export_svg_string(Document(shapes=[frame, note]))
-        self.assertIn('API', svg)
-        self.assertIn('Remember tests', svg)
+        root = ET.fromstring(svg)
+        full_text = ''.join(root.itertext())
+        self.assertIn('API', full_text)
+        self.assertIn('Remember tests', full_text)
+
+    def test_align_skips_bound_arrow_and_keeps_endpoints_updated(self):
+        from chalkboard.core.geometry import anchor_point_toward, shape_center
+        from chalkboard.core.snapping import compute_alignment_transforms
+
+        r1 = new_shape(ShapeType.RECTANGLE, 0.0, 0.0, 120.0, 80.0)
+        r2 = new_shape(ShapeType.RECTANGLE, 240.0, 140.0, 80.0, 50.0)
+        arrow = new_shape(
+            ShapeType.ARROW,
+            124.0,
+            40.0,
+            116.0,
+            125.0,
+            start_binding=r1.id,
+            end_binding=r2.id,
+        )
+        doc = Document(shapes=[r1, r2, arrow])
+        doc.update_bindings()
+
+        before, after = compute_alignment_transforms(doc.shapes, 'top')
+        self.assertNotIn(arrow.id, after)
+        self.assertIn(r2.id, after)
+        doc.apply([UpdateShape(shape_id=sid, fields=tf.to_fields()) for sid, tf in after.items()])
+        doc.update_bindings(set(after.keys()))
+
+        # Both rectangles share the top edge (y=0) and the arrow stays anchored to both borders.
+        self.assertAlmostEqual(doc.get_shape(r1.id).y, 0.0)
+        self.assertAlmostEqual(doc.get_shape(r2.id).y, 0.0)
+        updated_arrow = doc.get_shape(arrow.id)
+        expected_start = anchor_point_toward(doc.get_shape(r1.id), *shape_center(doc.get_shape(r2.id)))
+        self.assertAlmostEqual(updated_arrow.x, expected_start[0], places=4)
+        self.assertAlmostEqual(updated_arrow.y, expected_start[1], places=4)
 
 
 if __name__ == '__main__':

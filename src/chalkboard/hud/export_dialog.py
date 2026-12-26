@@ -80,10 +80,10 @@ def show_export_dialog(
                 transparent=transparent_row.get_active(),
                 dark=dark,
             )
-            texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(png_data))
             display = parent.get_display()
             if display is not None:
-                display.get_clipboard().set_texture(texture)
+                provider = Gdk.ContentProvider.new_for_bytes('image/png', GLib.Bytes.new(png_data))
+                display.get_clipboard().set_content(provider)
         except Exception as exc:
             if on_error is not None:
                 on_error('Could Not Copy PNG', str(exc))

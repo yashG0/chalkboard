@@ -6,3 +6,10 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
+.DS_Store
+*.swp
+*.swo
+*~
+*.bak
+.vscode/
+.idea/

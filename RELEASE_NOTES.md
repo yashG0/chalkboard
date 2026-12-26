@@ -14,7 +14,11 @@ Chalkboard 2.0.0 delivers a fluid, offline-first native whiteboard experience fo
 
 ### Release Fixes Included in 2.0.0
 - Fixed dragging newly created unfilled rectangles, ellipses, and diamonds from their interior (and corners of a single selected shape's bounds) while preserving resize/rotate handle priority.
-- Upgraded inline shape text editing to multi-line `Gtk.TextView` with zoom-locked centering, live height growth, single-undo session semantics, and multi-line SVG export.
+- Upgraded inline text editing to multi-line `Gtk.TextView` with dead-center shape alignment, exact `pt` font-size parity, live Pango-measured height growth, and zero-lag visibility on open.
+- Added tldraw-style text options (**Sans / Serif / Mono**, **S / M / L / XL**, **Left / Center / Right**) with mixed-selection state, live editing updates, and SVG/PNG parity.
+- Added transparent stroke cutouts for line and arrow labels (straight and curved) so the grid stays visible while typing and in exports.
+- Fixed double-click gesture grouping/ordering, `focus::leave` crash, Frame title placement/editing, bound-arrow preservation during Align/Distribute, Sticky Note style collision, standalone `TEXT` scaling/wrapping resize, and Wayland PNG clipboard copy (`set_content`).
+- Added live GNOME system accent color support, neutral grey origin axes, on-demand contextual Style Inspector (`Esc`/blank-click dismiss), responsive `Adw.Breakpoint` layout with scrollable toolbar, exact launch centering, and a native **Preferences** dialog (`Ctrl+,`) for theme and canvas background (Grid / Dots / Solid + Origin Axes toggle).
 
 ### Full Format Compatibility
 Opens all `1.x` `.chalkboard.json` / `.json` boards and `.chalk` archives without data loss.

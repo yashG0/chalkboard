@@ -21,19 +21,28 @@ TOOL_ITEMS: tuple[tuple[Tool, str, str], ...] = (
 )
 
 
-class FloatingToolbar(Gtk.Box):
+class FloatingToolbar(Gtk.ScrolledWindow):
     """Compact floating pill toolbar anchored at the bottom center of the canvas."""
 
     def __init__(self, canvas, **kwargs):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=0, **kwargs)
+        super().__init__(**kwargs)
         self._canvas = canvas
         self._buttons: dict[Tool, Gtk.ToggleButton] = {}
 
-        self.add_css_class('linked')
-        self.add_css_class('card')
+        self.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.set_propagate_natural_width(True)
+        self.set_propagate_natural_height(True)
         self.set_halign(Gtk.Align.CENTER)
         self.set_valign(Gtk.Align.END)
+        self.set_margin_start(14)
+        self.set_margin_end(14)
         self.set_margin_bottom(14)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        box.add_css_class('linked')
+        box.add_css_class('card')
+        box.add_css_class('chalkboard-toolbar')
+        self.set_child(box)
 
         first = None
         for tool, label, tooltip in TOOL_ITEMS:
@@ -47,7 +56,7 @@ class FloatingToolbar(Gtk.Box):
                 btn.set_group(first)
             btn.connect('toggled', self._on_toggled, tool)
             self._buttons[tool] = btn
-            self.append(btn)
+            box.append(btn)
 
         self._canvas.connect('tool-changed', self._on_canvas_tool_changed)
 

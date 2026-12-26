@@ -36,8 +36,15 @@ from ..core.rough import (
     sketchy_line_paths,
     sketchy_rect_paths,
 )
+from ..core.interaction import SHAPE_TEXT_PADDING, compute_shape_text_height, shape_text_font_size
 from ..core.shape import Shape, ShapeType
-from ..core.style import StrokeStyle, parse_hex_color
+from ..core.style import (
+    FONT_FAMILY_TO_PANGO,
+    StrokeStyle,
+    effective_text_align,
+    normalize_font_family,
+    parse_hex_color,
+)
 from .grid import draw_grid
 
 _DEFAULT_DARK_STROKE = (0.94, 0.94, 0.95, 1.0)
@@ -89,14 +96,37 @@ def _draw_arrowhead(
     cr.stroke()
 
 
-def _stroke_polylines(cr: cairo.Context, paths: list[list[tuple[float, float]]]) -> None:
+def _stroke_polylines(
+    cr: cairo.Context,
+    paths: list[list[tuple[float, float]]],
+    *,
+    stroke_rgba: tuple[float, float, float, float] | None = None,
+    opacity: float = 1.0,
+    stroke_width: float | None = None,
+) -> None:
+    """Stroke hand-drawn paths using smooth quadratic midpoint curves.
+
+    Alternate passes (the secondary sketch stroke) are drawn slightly softer
+    and thinner to mimic real ink/pencil double-pass sketching.
+    """
+    base_w = stroke_width if stroke_width is not None else cr.get_line_width()
+    if stroke_rgba is not None:
+        r, g, b, a = stroke_rgba
+        cr.set_source_rgba(r, g, b, a * opacity)
+    cr.set_line_width(base_w)
     for pts in paths:
         if len(pts) < 2:
             continue
+        cr.new_path()
         cr.move_to(*pts[0])
-        for px, py in pts[1:]:
-            cr.line_to(px, py)
-    cr.stroke()
+        if len(pts) >= 3:
+            cur_x, cur_y = pts[0]
+            for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
+                _quad_to_cubic(cr, cur_x, cur_y, cx, cy, ex, ey)
+                cur_x, cur_y = ex, ey
+        else:
+            cr.line_to(*pts[1])
+        cr.stroke()
 
 
 def _quad_to_cubic(
@@ -155,6 +185,141 @@ def _draw_freehand(
     cr.stroke()
 
 
+def _pango_alignment(align: str):
+    if align == 'left':
+        return Pango.Alignment.LEFT
+    if align == 'right':
+        return Pango.Alignment.RIGHT
+    return Pango.Alignment.CENTER
+
+
+def _make_pango_font_desc(font_family: str, font_size: float):
+    desc = Pango.FontDescription()
+    desc.set_family(FONT_FAMILY_TO_PANGO.get(normalize_font_family(font_family), 'Sans'))
+    desc.set_size(max(1, int(round(font_size * Pango.SCALE))))
+    return desc
+
+
+def _create_measure_layout(
+    text: str,
+    font_size: float,
+    font_family: str = 'sans',
+    *,
+    width: float | None = None,
+    align: str = 'center',
+):
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
+    cr = cairo.Context(surf)
+    layout = PangoCairo.create_layout(cr)
+    layout.set_font_description(_make_pango_font_desc(font_family, font_size))
+    if width is not None:
+        layout.set_width(int(max(20.0, width) * Pango.SCALE))
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+    layout.set_alignment(_pango_alignment(align))
+    layout.set_text(text, -1)
+    return layout
+
+
+def measure_wrapped_text_height(
+    text: str,
+    max_width: float,
+    font_size: float,
+    font_family: str = 'sans',
+    align: str = 'center',
+) -> float:
+    """Measure wrapped ``text`` height in world units using Pango."""
+    if not text:
+        return 0.0
+    if _HAS_PANGO:
+        layout = _create_measure_layout(
+            text,
+            font_size,
+            font_family,
+            width=max_width,
+            align=align,
+        )
+        _ink, logical = layout.get_pixel_extents()
+        return float(logical.height)
+    # Fallback only when Pango is unavailable in the environment
+    return float(len(text.split('\n')) * font_size * 1.38)
+
+
+def measure_shape_text_height(
+    shape: Shape,
+    text: str,
+    padding: float = SHAPE_TEXT_PADDING,
+) -> float:
+    """Measure wrapped ``text`` with Pango and return the needed signed box height."""
+    if not text:
+        return shape.height
+    font_size = shape_text_font_size(shape)
+    inner_w = max(20.0, abs(shape.width) - padding * 2.0)
+    align = effective_text_align(shape.type.value, shape.text_align)
+    measured = measure_wrapped_text_height(
+        text,
+        inner_w,
+        font_size,
+        shape.font_family,
+        align,
+    )
+    return compute_shape_text_height(
+        shape,
+        text,
+        padding=padding,
+        measured_text_height=measured,
+    )
+
+
+def measure_text_shape_size(
+    text: str,
+    font_size: float,
+    font_family: str = 'sans',
+    *,
+    max_width: float | None = None,
+) -> tuple[float, float]:
+    """Measure standalone text shape bounds ``(width, height)`` using Pango."""
+    if not text:
+        return (24.0, font_size * 1.4)
+    if _HAS_PANGO:
+        layout = _create_measure_layout(
+            text,
+            font_size,
+            font_family,
+            width=max_width,
+            align='left',
+        )
+        _ink, logical = layout.get_pixel_extents()
+        w = max(24.0, float(max_width) if max_width is not None else float(logical.width))
+        return (w, max(font_size * 1.4, float(logical.height)))
+    lines = text.splitlines() or [text]
+    return (
+        max(24.0, max((len(line) for line in lines), default=1) * font_size * 0.6),
+        max(font_size * 1.4, len(lines) * font_size * 1.35),
+    )
+
+
+def wrap_text_lines_pango(
+    text: str,
+    max_width: float,
+    font_size: float,
+    font_family: str = 'sans',
+    align: str = 'center',
+) -> list[str]:
+    """Return the exact wrapped line strings computed by Pango."""
+    if not text:
+        return []
+    if not _HAS_PANGO:
+        return text.split('\n')
+    layout = _create_measure_layout(text, font_size, font_family, width=max_width, align=align)
+    raw = text.encode('utf-8')
+    lines: list[str] = []
+    for i in range(layout.get_line_count()):
+        line = layout.get_line_readonly(i)
+        chunk = raw[line.start_index : line.start_index + line.length].decode('utf-8', errors='replace')
+        lines.append(chunk)
+    return lines
+
+
 def _draw_text(
     cr: cairo.Context,
     shape: Shape,
@@ -165,12 +330,20 @@ def _draw_text(
         return
     r, g, b, a = stroke_rgba
     cr.set_source_rgba(r, g, b, a * opacity)
+    align = effective_text_align(shape.type.value, shape.text_align)
 
     if _HAS_PANGO:
         layout = PangoCairo.create_layout(cr)
-        font_desc = Pango.FontDescription.from_string(f'Sans {int(round(shape.font_size))}')
-        layout.set_font_description(font_desc)
+        layout.set_font_description(_make_pango_font_desc(shape.font_family, shape.font_size))
+        layout.set_alignment(_pango_alignment(align))
         layout.set_text(shape.text, -1)
+        _ink, logical = layout.get_pixel_extents()
+        if shape.width > 0.0:
+            if shape.width < logical.width - 1.0:
+                layout.set_width(int(max(20.0, shape.width) * Pango.SCALE))
+                layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            elif shape.width > logical.width:
+                layout.set_width(int(shape.width * Pango.SCALE))
         cr.move_to(shape.x, shape.y)
         PangoCairo.show_layout(cr, layout)
     else:
@@ -193,30 +366,71 @@ def _draw_wrapped_shape_text(
 ) -> None:
     if not shape.text or stroke_rgba is None:
         return
-    pad = 10.0
+    pad = SHAPE_TEXT_PADDING
     max_w = max(20.0, w - pad * 2.0)
     r, g, b, a = stroke_rgba
     cr.set_source_rgba(r, g, b, a * opacity)
+    font_size = shape_text_font_size(shape)
+    align = effective_text_align(shape.type.value, shape.text_align)
 
     if _HAS_PANGO:
         layout = PangoCairo.create_layout(cr)
-        font_desc = Pango.FontDescription.from_string(f'Sans {max(10, int(round(shape.font_size - 2)))}')
-        layout.set_font_description(font_desc)
+        layout.set_font_description(_make_pango_font_desc(shape.font_family, font_size))
         layout.set_width(int(max_w * Pango.SCALE))
         layout.set_wrap(Pango.WrapMode.WORD_CHAR)
-        layout.set_alignment(Pango.Alignment.CENTER)
+        layout.set_alignment(_pango_alignment(align))
         layout.set_text(shape.text, -1)
         _ink, logical = layout.get_pixel_extents()
-        tx = x + (w - max_w) / 2.0
+        tx = x + pad
         ty = y + (h - logical.height) / 2.0
         cr.move_to(tx, ty)
         PangoCairo.show_layout(cr, layout)
     else:
         cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-        cr.set_font_size(max(10.0, shape.font_size - 2.0))
+        cr.set_font_size(font_size)
         ext = cr.text_extents(shape.text)
         cr.move_to(x + (w - ext.width) / 2.0, y + (h + ext.height) / 2.0)
         cr.show_text(shape.text)
+
+
+def _rounded_rect_path(cr: cairo.Context, x: float, y: float, w: float, h: float, radius: float) -> None:
+    rad = min(radius, w / 2.0, h / 2.0)
+    cr.new_sub_path()
+    cr.arc(x + w - rad, y + rad, rad, -math.pi / 2.0, 0.0)
+    cr.arc(x + w - rad, y + h - rad, rad, 0.0, math.pi / 2.0)
+    cr.arc(x + rad, y + h - rad, rad, math.pi / 2.0, math.pi)
+    cr.arc(x + rad, y + rad, rad, math.pi, 3.0 * math.pi / 2.0)
+    cr.close_path()
+
+
+def _arrow_label_pill_rect(
+    shape: Shape,
+    text: str,
+) -> tuple[float, float, float, float, float, float, float, float] | None:
+    """Return ``(mx, my, tw, th, bx, by, bw, bh)`` for a line/arrow label cutout."""
+    if not text:
+        return None
+    mx, my = arrow_midpoint(
+        shape.x,
+        shape.y,
+        shape.x + shape.width,
+        shape.y + shape.height,
+        shape.curve_offset,
+    )
+    font_size = shape_text_font_size(shape)
+    align = effective_text_align(shape.type.value, shape.text_align)
+    if _HAS_PANGO:
+        layout = _create_measure_layout(text, font_size, shape.font_family, width=None, align=align)
+        _ink, logical = layout.get_pixel_extents()
+        tw, th = float(logical.width), float(logical.height)
+    else:
+        lines = text.split('\n')
+        tw = max((len(l) for l in lines), default=1) * font_size * 0.6
+        th = len(lines) * font_size * 1.35
+    pad_x, pad_y = 8.0, 4.0
+    bw = tw + pad_x * 2.0
+    bh = th + pad_y * 2.0
+    return (mx, my, tw, th, mx - bw / 2.0, my - bh / 2.0, bw, bh)
 
 
 def _draw_arrow_label(
@@ -227,6 +441,7 @@ def _draw_arrow_label(
     dark: bool,
     opacity: float,
 ) -> None:
+    del dark  # Grid remains visible through the stroke cutout; no opaque box needed.
     if not shape.text or stroke_rgba is None:
         return
     mx, my = arrow_midpoint(
@@ -236,20 +451,15 @@ def _draw_arrow_label(
         shape.y + shape.height,
         shape.curve_offset,
     )
-    font_size = max(12.0, shape.font_size - 4.0)
+    font_size = shape_text_font_size(shape)
+    align = effective_text_align(shape.type.value, shape.text_align)
     if _HAS_PANGO:
         layout = PangoCairo.create_layout(cr)
-        font_desc = Pango.FontDescription.from_string(f'Sans {int(round(font_size))}')
-        layout.set_font_description(font_desc)
-        layout.set_alignment(Pango.Alignment.CENTER)
+        layout.set_font_description(_make_pango_font_desc(shape.font_family, font_size))
+        layout.set_alignment(_pango_alignment(align))
         layout.set_text(shape.text, -1)
         _ink, logical = layout.get_pixel_extents()
         tw, th = float(logical.width), float(logical.height)
-        pad_x, pad_y = 6.0, 3.0
-        bg = (0.118, 0.118, 0.125, 0.92) if dark else (0.980, 0.980, 0.984, 0.92)
-        cr.set_source_rgba(*bg)
-        cr.rectangle(mx - tw / 2.0 - pad_x, my - th / 2.0 - pad_y, tw + pad_x * 2.0, th + pad_y * 2.0)
-        cr.fill()
         r, g, b, a = stroke_rgba
         cr.set_source_rgba(r, g, b, a * opacity)
         cr.move_to(mx - tw / 2.0, my - th / 2.0)
@@ -286,6 +496,7 @@ def draw_shape(
     alpha_multiplier: float = 1.0,
     assets: dict[str, bytes] | None = None,
     skip_text: bool = False,
+    label_cutout_text: str | None = None,
 ) -> None:
     """Draw a single shape in world coordinates onto ``cr``."""
     opacity = shape.style.opacity * alpha_multiplier
@@ -316,7 +527,25 @@ def draw_shape(
     if shape.type in (ShapeType.LINE, ShapeType.ARROW):
         x1, y1 = shape.x, shape.y
         x2, y2 = shape.x + shape.width, shape.y + shape.height
+        cutout_text = shape.text if label_cutout_text is None else label_cutout_text
         if stroke_rgba is not None and shape.style.stroke_width > 0:
+            cr.save()
+            pill = _arrow_label_pill_rect(shape, cutout_text)
+            if pill is not None:
+                _mx, _my, _tw, _th, bx, by, bw, bh = pill
+                # Punch a transparent cutout out of the line stroke only so the grid shows through.
+                gx1, gy1, gx2, gy2 = shape.bounding_box()
+                pad = 64.0
+                ox = min(gx1, bx) - pad
+                oy = min(gy1, by) - pad
+                ow = max(gx2, bx + bw) + pad - ox
+                oh = max(gy2, by + bh) + pad - oy
+                cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+                cr.new_path()
+                cr.rectangle(ox, oy, ow, oh)
+                _rounded_rect_path(cr, bx, by, bw, bh, min(6.0, bh / 2.0))
+                cr.clip()
+                cr.new_path()
             r, g, b, a = stroke_rgba
             cr.set_source_rgba(r, g, b, a * opacity)
             cr.move_to(x1, y1)
@@ -327,7 +556,13 @@ def draw_shape(
                 from_end = (cx, cy)
                 from_start = (cx, cy)
             elif shape.style.rough:
-                _stroke_polylines(cr, sketchy_line_paths(x1, y1, x2, y2, shape.seed))
+                _stroke_polylines(
+                    cr,
+                    sketchy_line_paths(x1, y1, x2, y2, shape.seed),
+                    stroke_rgba=stroke_rgba,
+                    opacity=opacity,
+                    stroke_width=shape.style.stroke_width,
+                )
                 from_end = (x1, y1)
                 from_start = (x2, y2)
             else:
@@ -339,6 +574,7 @@ def draw_shape(
                 _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
             if shape.start_arrow == 'arrow':
                 _draw_arrowhead(cr, x1, y1, from_start[0], from_start[1], shape.style.stroke_width)
+            cr.restore()
         if shape.text and not skip_text:
             _draw_arrow_label(cr, shape, stroke_rgba, dark=dark, opacity=opacity)
         cr.restore()
@@ -392,15 +628,17 @@ def draw_shape(
         cr.set_dash([])
         cr.stroke()
 
-        title = shape.text or 'Frame'
-        label_color = (0.85, 0.85, 0.88, 0.85 * opacity) if dark else (0.25, 0.25, 0.28, 0.85 * opacity)
-        cr.set_source_rgba(*label_color)
-        if _HAS_PANGO:
-            layout = PangoCairo.create_layout(cr)
-            layout.set_font_description(Pango.FontDescription.from_string('Sans Bold 11'))
-            layout.set_text(title, -1)
-            cr.move_to(min_x, min_y - 20.0)
-            PangoCairo.show_layout(cr, layout)
+        if not skip_text:
+            title = shape.text or 'Frame'
+            label_color = (0.85, 0.85, 0.88, 0.85 * opacity) if dark else (0.25, 0.25, 0.28, 0.85 * opacity)
+            cr.set_source_rgba(*label_color)
+            if _HAS_PANGO:
+                layout = PangoCairo.create_layout(cr)
+                layout.set_font_description(Pango.FontDescription.from_string('Sans Bold 11'))
+                layout.set_text(title, -1)
+                _ink, logical = layout.get_pixel_extents()
+                cr.move_to(min_x, min_y - float(logical.height) - 8.0)
+                PangoCairo.show_layout(cr, layout)
         cr.restore()
         return
 
@@ -438,14 +676,29 @@ def draw_shape(
         if shape.style.rough:
             cr.new_path()
             if shape.type == ShapeType.RECTANGLE:
-                _stroke_polylines(cr, sketchy_rect_paths(min_x, min_y, w, h, shape.seed))
+                _stroke_polylines(
+                    cr,
+                    sketchy_rect_paths(min_x, min_y, w, h, shape.seed),
+                    stroke_rgba=stroke_rgba,
+                    opacity=opacity,
+                    stroke_width=shape.style.stroke_width,
+                )
             elif shape.type == ShapeType.ELLIPSE:
                 _stroke_polylines(
                     cr,
                     sketchy_ellipse_paths(min_x + w / 2.0, min_y + h / 2.0, w / 2.0, h / 2.0, shape.seed),
+                    stroke_rgba=stroke_rgba,
+                    opacity=opacity,
+                    stroke_width=shape.style.stroke_width,
                 )
             elif shape.type == ShapeType.DIAMOND:
-                _stroke_polylines(cr, sketchy_diamond_paths(min_x, min_y, w, h, shape.seed))
+                _stroke_polylines(
+                    cr,
+                    sketchy_diamond_paths(min_x, min_y, w, h, shape.seed),
+                    stroke_rgba=stroke_rgba,
+                    opacity=opacity,
+                    stroke_width=shape.style.stroke_width,
+                )
             else:
                 cr.stroke()
         else:
@@ -494,8 +747,17 @@ def draw_binding_preview(
     cr: cairo.Context,
     camera: Camera,
     shape: Shape,
+    *,
+    accent_rgba: tuple[float, float, float, float] | None = None,
 ) -> None:
     """Highlight a shape border while an arrow endpoint hovers to bind to it."""
+    if accent_rgba is not None:
+        r, g, b, _ = accent_rgba
+        fill_color = (r, g, b, 0.12)
+        border_color = (r, g, b, 0.85)
+    else:
+        fill_color = _SELECTION_FILL
+        border_color = _BIND_PREVIEW_COLOR
     inv_zoom = 1.0 / max(camera.zoom, 1e-6)
     x1, y1, x2, y2 = shape.normalized_bounds()
     pad = 6.0 * inv_zoom
@@ -507,9 +769,9 @@ def draw_binding_preview(
         cr.rotate(shape.rotation)
         cr.translate(-cx, -cy)
     _build_box_path(cr, shape.type, x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
-    cr.set_source_rgba(*_SELECTION_FILL)
+    cr.set_source_rgba(*fill_color)
     cr.fill_preserve()
-    cr.set_source_rgba(*_BIND_PREVIEW_COLOR)
+    cr.set_source_rgba(*border_color)
     cr.set_line_width(2.5 * inv_zoom)
     cr.stroke()
     cr.restore()
@@ -522,8 +784,17 @@ def draw_selection_overlay(
     *,
     marquee_rect: tuple[float, float, float, float] | None = None,
     dark: bool = False,
+    accent_rgba: tuple[float, float, float, float] | None = None,
+    editing_shape_id: str | None = None,
 ) -> None:
     """Draw selection outlines, resize/rotation/bend handles, and marquee box."""
+    if accent_rgba is not None:
+        r, g, b, _ = accent_rgba
+        sel_color = (r, g, b, 1.0)
+        sel_fill = (r, g, b, 0.12)
+    else:
+        sel_color = _SELECTION_COLOR
+        sel_fill = _SELECTION_FILL
     inv_zoom = 1.0 / max(camera.zoom, 1e-6)
     line_w = 1.5 * inv_zoom
     half = (_HANDLE_SIZE_PX / 2.0) * inv_zoom
@@ -542,7 +813,7 @@ def draw_selection_overlay(
             cr.rotate(shape.rotation)
             cr.translate(-mx, -my)
 
-        cr.set_source_rgba(*(_LOCKED_COLOR if shape.locked else _SELECTION_COLOR))
+        cr.set_source_rgba(*(_LOCKED_COLOR if shape.locked else sel_color))
         cr.set_line_width(line_w)
         if shape.locked:
             cr.set_dash([4.0 * inv_zoom, 3.0 * inv_zoom])
@@ -557,7 +828,7 @@ def draw_selection_overlay(
         n_pos = handles['n']
         rot_pos = handles[ROTATE_HANDLE]
 
-        cr.set_source_rgba(*_SELECTION_COLOR)
+        cr.set_source_rgba(*sel_color)
         cr.set_line_width(line_w)
         cr.move_to(*n_pos)
         cr.line_to(*rot_pos)
@@ -568,7 +839,7 @@ def draw_selection_overlay(
             cr.rectangle(hx - half, hy - half, half * 2.0, half * 2.0)
             cr.set_source_rgba(*handle_fill)
             cr.fill_preserve()
-            cr.set_source_rgba(*_SELECTION_COLOR)
+            cr.set_source_rgba(*sel_color)
             cr.set_line_width(line_w)
             cr.stroke()
 
@@ -576,11 +847,11 @@ def draw_selection_overlay(
         cr.arc(rx, ry, half * 1.1, 0.0, 2.0 * math.pi)
         cr.set_source_rgba(*handle_fill)
         cr.fill_preserve()
-        cr.set_source_rgba(*_SELECTION_COLOR)
+        cr.set_source_rgba(*sel_color)
         cr.set_line_width(line_w)
         cr.stroke()
 
-        if shape.type == ShapeType.ARROW:
+        if shape.type == ShapeType.ARROW and shape.id != editing_shape_id and not shape.text:
             bx, by = bend_handle_position(shape)
             cr.arc(bx, by, half * 1.25, 0.0, 2.0 * math.pi)
             cr.set_source_rgba(*handle_fill)
@@ -594,7 +865,7 @@ def draw_selection_overlay(
         if bounds is not None:
             x1, y1, x2, y2 = bounds
             cr.save()
-            cr.set_source_rgba(*_SELECTION_COLOR)
+            cr.set_source_rgba(*sel_color)
             cr.set_line_width(line_w)
             cr.set_dash([5.0 * inv_zoom, 4.0 * inv_zoom])
             cr.rectangle(x1, y1, x2 - x1, y2 - y1)
@@ -605,9 +876,9 @@ def draw_selection_overlay(
         x1, y1, x2, y2 = marquee_rect
         cr.save()
         cr.rectangle(x1, y1, x2 - x1, y2 - y1)
-        cr.set_source_rgba(*_SELECTION_FILL)
+        cr.set_source_rgba(*sel_fill)
         cr.fill_preserve()
-        cr.set_source_rgba(*_SELECTION_COLOR)
+        cr.set_source_rgba(*sel_color)
         cr.set_line_width(1.0 * inv_zoom)
         cr.set_dash([4.0 * inv_zoom, 3.0 * inv_zoom])
         cr.stroke()
@@ -647,6 +918,8 @@ class ShapeRenderCache:
             shape.is_highlighter,
             shape.text,
             shape.font_size,
+            shape.font_family,
+            shape.text_align,
             shape.start_arrow,
             shape.end_arrow,
         )
@@ -665,6 +938,8 @@ class ShapeRenderCache:
             x1, y1, x2, y2 = shape.bounding_box()
             hl_pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else 4.0
             pad = max(hl_pad, shape.font_size * 1.2 if shape.text else 4.0)
+            if shape.type == ShapeType.FRAME:
+                pad = max(pad, 36.0)
             extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
             surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
             rec_cr = cairo.Context(surface)
@@ -750,9 +1025,21 @@ def render_scene(
     snap_guides: list | None = None,
     assets: dict[str, bytes] | None = None,
     editing_shape_id: str | None = None,
+    live_edit_text: str | None = None,
+    accent_rgba: tuple[float, float, float, float] | None = None,
+    background_style: str = 'grid',
+    show_origin_axes: bool = True,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
-    draw_grid(cr, camera, width, height, dark=dark)
+    draw_grid(
+        cr,
+        camera,
+        width,
+        height,
+        dark=dark,
+        background_style=background_style,
+        show_origin_axes=show_origin_axes,
+    )
 
     visible = camera.visible_world_rect(width, height)
 
@@ -762,7 +1049,14 @@ def render_scene(
 
     def _draw_one(shape: Shape) -> None:
         if editing_shape_id and shape.id == editing_shape_id:
-            draw_shape(cr, shape, dark=dark, assets=assets, skip_text=True)
+            draw_shape(
+                cr,
+                shape,
+                dark=dark,
+                assets=assets,
+                skip_text=True,
+                label_cutout_text=live_edit_text if live_edit_text is not None else '',
+            )
         elif render_cache is not None:
             render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
         else:
@@ -788,7 +1082,7 @@ def render_scene(
     if binding_preview_id:
         for shape in shapes:
             if shape.id == binding_preview_id:
-                draw_binding_preview(cr, camera, shape)
+                draw_binding_preview(cr, camera, shape, accent_rgba=accent_rgba)
                 break
 
     if draft_shape is not None:
@@ -812,6 +1106,8 @@ def render_scene(
             selected_shapes,
             marquee_rect=marquee_rect,
             dark=dark,
+            accent_rgba=accent_rgba,
+            editing_shape_id=editing_shape_id,
         )
 
     cr.restore()

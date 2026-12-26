@@ -15,6 +15,7 @@ from ..core.freehand import simplify_points_with_pressures
 from ..core.geometry import (
     anchor_point_toward,
     apply_resize_to_bounds,
+    arrow_midpoint,
     normalize_rect,
     project_curve_offset,
     rotate_point,
@@ -40,7 +41,6 @@ from ..core.hit_test import (
     shapes_in_marquee,
 )
 from ..core.interaction import (
-    compute_shape_text_height,
     constrain_angle_delta,
     constrain_box_delta,
     ease_out_cubic,
@@ -55,8 +55,19 @@ from ..core.snapping import (
     compute_snap,
 )
 from ..io.container import MAX_ASSET_BYTES, asset_hash
-from ..core.style import Style
-from .renderer import ShapeRenderCache, render_scene
+from ..core.style import (
+    DEFAULT_FONT_FAMILY,
+    DEFAULT_FONT_SIZE,
+    Style,
+    normalize_font_family,
+    normalize_text_align,
+)
+from .renderer import (
+    ShapeRenderCache,
+    measure_shape_text_height,
+    measure_text_shape_size,
+    render_scene,
+)
 from .tools import Tool
 
 ZOOM_STEP = 1.15
@@ -85,13 +96,9 @@ _HANDLE_CURSORS = {
 }
 
 
-def estimate_text_size(text: str, font_size: float) -> tuple[float, float]:
-    """Estimate a reasonable bounding box for a text shape."""
-    lines = text.splitlines() or [text]
-    max_len = max((len(line) for line in lines), default=1)
-    width = max(24.0, max_len * font_size * 0.6)
-    height = max(font_size * 1.4, len(lines) * font_size * 1.35)
-    return (width, height)
+def estimate_text_size(text: str, font_size: float, font_family: str = DEFAULT_FONT_FAMILY) -> tuple[float, float]:
+    """Measure a bounding box for a standalone text shape using Pango."""
+    return measure_text_shape_size(text, font_size, font_family)
 
 
 class ChalkboardCanvas(Gtk.Widget):
@@ -106,6 +113,9 @@ class ChalkboardCanvas(Gtk.Widget):
         'selection-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'history-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'text-edit-requested': (GObject.SignalFlags.RUN_FIRST, None, (str, float, float)),
+        'text-options-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
+        'canvas-blank-clicked': (GObject.SignalFlags.RUN_FIRST, None, ()),
+        'escape-pressed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'file-open-requested': (GObject.SignalFlags.RUN_FIRST, None, (str,)),
     }
 
@@ -122,6 +132,11 @@ class ChalkboardCanvas(Gtk.Widget):
         self.active_tool: Tool = Tool.SELECT
         self.tool_locked: bool = False
         self.active_style: Style = Style()
+        self.active_font_family: str = DEFAULT_FONT_FAMILY
+        self.active_font_size: float = DEFAULT_FONT_SIZE
+        self.active_text_align: str | None = None
+        self.background_style: str = 'grid'
+        self.show_origin_axes: bool = True
         self.selected_ids: set[str] = set()
         self.assets: dict[str, bytes] = {}
         self._clipboard: list[Shape] = []
@@ -130,6 +145,7 @@ class ChalkboardCanvas(Gtk.Widget):
 
         self._style_manager = Adw.StyleManager.get_default()
         self._style_manager.connect('notify::dark', lambda *_: self.queue_draw())
+        self._style_manager.connect('notify::accent-color', lambda *_: self.queue_draw())
 
         self._pointer_x = 0.0
         self._pointer_y = 0.0
@@ -154,6 +170,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._resize_handle: str | None = None
         self._resize_shape_id: str | None = None
         self._resize_start_bounds = (0.0, 0.0, 0.0, 0.0)
+        self._resize_initial_font_size: float | None = None
         self._rotate_shape_id: str | None = None
         self._rotate_center = (0.0, 0.0)
         self._rotate_start_angle = 0.0
@@ -163,6 +180,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._binding_preview_id: str | None = None
         self._snap_guides: list = []
         self.editing_shape_id: str | None = None
+        self._live_edit_text: str | None = None
         self._suppress_drag_once = False
         self._edit_text_before: tuple[str, float, float] | None = None
         self._current_stylus_pressure = 0.5
@@ -201,8 +219,8 @@ class ChalkboardCanvas(Gtk.Widget):
         drag.connect('drag-begin', self._on_drag_begin)
         drag.connect('drag-update', self._on_drag_update)
         drag.connect('drag-end', self._on_drag_end)
-        drag.group(click)
         self.add_controller(drag)
+        drag.group(click)
 
         scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect('scroll', self._on_scroll)
@@ -413,11 +431,14 @@ class ChalkboardCanvas(Gtk.Widget):
                         shape.width = tf.width
                         shape.height = tf.height
                         shape.rotation = tf.rotation
+                        if sid == self._resize_shape_id and self._resize_initial_font_size is not None:
+                            shape.font_size = self._resize_initial_font_size
                 self.document.update_bindings(set(self._transform_before.keys()))
             self._transform_before.clear()
             self._move_origins.clear()
             self._resize_handle = None
             self._resize_shape_id = None
+            self._resize_initial_font_size = None
             self._rotate_shape_id = None
         elif interaction == 'erase' and self._erased_snapshots:
             self.document.apply([
@@ -440,18 +461,26 @@ class ChalkboardCanvas(Gtk.Widget):
         if shape_id:
             shape = self.document.get_shape(shape_id)
             if shape is not None:
+                self._live_edit_text = shape.text
                 self._edit_text_before = (shape.text, shape.width, shape.height)
                 self.queue_draw()
                 return
+        self._live_edit_text = None
         self._edit_text_before = None
         self.queue_draw()
 
     def preview_shape_text(self, shape_id: str, text: str) -> bool:
-        """Temporarily grow a box shape vertically while typing without adding undo steps."""
+        """Update live text cutout (lines/arrows) or grow box height while typing."""
         if not shape_id:
             return False
+        self._live_edit_text = text
         shape = self.document.get_shape(shape_id)
-        if shape is None or shape.type not in (
+        if shape is None:
+            return False
+        if shape.type in (ShapeType.LINE, ShapeType.ARROW):
+            self.queue_draw()
+            return False
+        if shape.type not in (
             ShapeType.RECTANGLE,
             ShapeType.ELLIPSE,
             ShapeType.DIAMOND,
@@ -459,13 +488,103 @@ class ChalkboardCanvas(Gtk.Widget):
         ):
             return False
         base_h = self._edit_text_before[2] if self._edit_text_before else shape.height
-        needed_h = compute_shape_text_height(shape, text)
+        probe = shape.clone(new_id=False)
+        probe.height = base_h
+        needed_h = measure_shape_text_height(probe, text)
         target_h = needed_h if abs(needed_h) > abs(base_h) else base_h
         if abs(target_h - shape.height) > 0.5:
             shape.height = target_h
             self.document.update_bindings({shape.id})
             self.queue_draw()
             return True
+        return False
+
+    def apply_text_options(
+        self,
+        *,
+        font_family: str | None = None,
+        font_size: float | None = None,
+        text_align: str | None = None,
+        live_text: str | None = None,
+    ) -> bool:
+        """Apply font family, size, and/or alignment to selection as one undo step."""
+        fields_to_set: dict = {}
+        if font_family is not None:
+            norm_fam = normalize_font_family(font_family)
+            self.active_font_family = norm_fam
+            fields_to_set['font_family'] = norm_fam
+        if font_size is not None:
+            size_val = max(6.0, float(font_size))
+            self.active_font_size = size_val
+            fields_to_set['font_size'] = size_val
+        if text_align is not None:
+            norm_align = normalize_text_align(text_align)
+            if norm_align is not None:
+                self.active_text_align = norm_align
+                fields_to_set['text_align'] = norm_align
+        if not fields_to_set:
+            return False
+
+        target_ids = set(self.selected_ids)
+        if self.editing_shape_id:
+            target_ids.add(self.editing_shape_id)
+        targets = [s for s in self.document.shapes if s.id in target_ids]
+        if not targets:
+            self.emit('text-options-changed')
+            return False
+
+        before: dict[str, dict] = {}
+        after: dict[str, dict] = {}
+        for s in targets:
+            b_fields: dict = {}
+            a_fields: dict = {}
+            for k, v in fields_to_set.items():
+                if getattr(s, k) != v:
+                    b_fields[k] = getattr(s, k)
+                    a_fields[k] = v
+
+            if not a_fields:
+                continue
+
+            eff_text = live_text if (live_text is not None and s.id == self.editing_shape_id) else s.text
+            probe = s.clone(new_id=False)
+            for k, v in a_fields.items():
+                setattr(probe, k, v)
+
+            if s.type == ShapeType.TEXT and eff_text:
+                nw, nh = measure_text_shape_size(eff_text, probe.font_size, probe.font_family)
+                if abs(nw - s.width) > 0.5 or abs(nh - s.height) > 0.5:
+                    b_fields['width'], b_fields['height'] = s.width, s.height
+                    a_fields['width'], a_fields['height'] = nw, nh
+            elif s.type in (
+                ShapeType.RECTANGLE,
+                ShapeType.ELLIPSE,
+                ShapeType.DIAMOND,
+                ShapeType.NOTE,
+            ) and eff_text:
+                new_h = measure_shape_text_height(probe, eff_text)
+                if abs(new_h) > abs(s.height) + 0.5:
+                    b_fields['height'] = s.height
+                    a_fields['height'] = new_h
+
+            before[s.id] = b_fields
+            after[s.id] = a_fields
+
+        if after:
+            self.history.execute(UpdateFieldsCommand(before, after), self.document)
+            self.document.update_bindings(set(after.keys()))
+            if self.editing_shape_id and self.editing_shape_id in after:
+                edited = self.document.get_shape(self.editing_shape_id)
+                if edited is not None and self._edit_text_before is not None:
+                    orig_t, orig_w, orig_h = self._edit_text_before
+                    if 'height' in after[edited.id]:
+                        self._edit_text_before = (orig_t, orig_w, edited.height)
+            self._notify_history_changed()
+            self.emit('text-options-changed')
+            self.queue_draw()
+            return True
+
+        self.emit('text-options-changed')
         return False
 
     def commit_text(
@@ -477,6 +596,7 @@ class ChalkboardCanvas(Gtk.Widget):
     ) -> bool:
         before_snap = self._edit_text_before
         self.editing_shape_id = None
+        self._live_edit_text = None
         self._edit_text_before = None
         text = text.strip()
         if shape_id:
@@ -497,7 +617,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 if text == orig_text:
                     self.queue_draw()
                     return False
-                w, h = estimate_text_size(text, existing.font_size)
+                w, h = measure_text_shape_size(text, existing.font_size, existing.font_family)
                 self.history.execute(
                     UpdateTextCommand(shape_id, before_snap, (text, w, h)),
                     self.document,
@@ -521,7 +641,7 @@ class ChalkboardCanvas(Gtk.Widget):
             ) and text:
                 probe = existing.clone(new_id=False)
                 probe.height = orig_h
-                new_h = compute_shape_text_height(probe, text)
+                new_h = measure_shape_text_height(probe, text)
             # Restore baseline before executing command so History/apply owns the final state
             existing.text, existing.width, existing.height = orig_text, orig_w, orig_h
             self.history.execute(
@@ -534,8 +654,10 @@ class ChalkboardCanvas(Gtk.Widget):
 
         if not text:
             return False
-        font_size = 18.0
-        w, h = estimate_text_size(text, font_size)
+        font_size = self.active_font_size
+        font_family = self.active_font_family
+        text_align = self.active_text_align
+        w, h = measure_text_shape_size(text, font_size, font_family)
         shape = new_shape(
             ShapeType.TEXT,
             world_x,
@@ -545,6 +667,8 @@ class ChalkboardCanvas(Gtk.Widget):
             style=self.active_style,
             text=text,
             font_size=font_size,
+            font_family=font_family,
+            text_align=text_align,
         )
         self.history.execute(AddShapesCommand([shape]), self.document)
         self.selected_ids = {shape.id}
@@ -634,6 +758,7 @@ class ChalkboardCanvas(Gtk.Widget):
         before, after = compute_alignment_transforms(self._selected_shapes(), mode)
         if after:
             self.history.execute(TransformShapesCommand(before, after), self.document)
+            self.document.update_bindings(set(after.keys()))
             self._notify_history_changed()
             self.queue_draw()
 
@@ -641,6 +766,7 @@ class ChalkboardCanvas(Gtk.Widget):
         before, after = compute_distribution_transforms(self._selected_shapes(), axis)
         if after:
             self.history.execute(TransformShapesCommand(before, after), self.document)
+            self.document.update_bindings(set(after.keys()))
             self._notify_history_changed()
             self.queue_draw()
 
@@ -892,6 +1018,7 @@ class ChalkboardCanvas(Gtk.Widget):
             ShapeType.RECTANGLE,
             ShapeType.ELLIPSE,
             ShapeType.DIAMOND,
+            ShapeType.LINE,
             ShapeType.ARROW,
             ShapeType.FRAME,
             ShapeType.NOTE,
@@ -900,7 +1027,18 @@ class ChalkboardCanvas(Gtk.Widget):
             self._suppress_drag_once = True
             self.selected_ids = {hit.id}
             self._notify_selection_changed()
-            cx, cy = shape_center(hit) if hit.type != ShapeType.TEXT else (hit.x, hit.y)
+            if hit.type == ShapeType.TEXT:
+                cx, cy = (hit.x, hit.y)
+            elif hit.type in (ShapeType.LINE, ShapeType.ARROW):
+                cx, cy = arrow_midpoint(
+                    hit.x,
+                    hit.y,
+                    hit.x + hit.width,
+                    hit.y + hit.height,
+                    hit.curve_offset,
+                )
+            else:
+                cx, cy = shape_center(hit)
             self.emit('text-edit-requested', hit.id, cx, cy)
         elif hit is None and self.active_tool in (Tool.SELECT, Tool.TEXT):
             self.cancel_active_gesture()
@@ -980,7 +1118,19 @@ class ChalkboardCanvas(Gtk.Widget):
                     self._drag_start_world = (wx, wy)
                 else:
                     self._binding_preview_id = None
-            self._draft_shape = new_shape(stype, wx, wy, 0.0, 0.0, style=self.active_style, **extra)
+            shape_style = extra.pop('style', self.active_style)
+            self._draft_shape = new_shape(
+                stype,
+                wx,
+                wy,
+                0.0,
+                0.0,
+                style=shape_style,
+                font_size=self.active_font_size,
+                font_family=self.active_font_family,
+                text_align=self.active_text_align,
+                **extra,
+            )
             return
 
         selected = self._selected_shapes()
@@ -1016,6 +1166,9 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._resize_handle = handle
                 self._resize_shape_id = shape.id
                 self._resize_start_bounds = shape.normalized_bounds()
+                self._resize_initial_font_size = (
+                    shape.font_size if shape.type == ShapeType.TEXT else None
+                )
                 self._transform_before = {shape.id: ShapeTransform.from_shape(shape)}
                 self.set_cursor_from_name(_HANDLE_CURSORS.get(handle, 'default'))
                 return
@@ -1072,6 +1225,7 @@ class ChalkboardCanvas(Gtk.Widget):
             return
 
         self._interaction = 'marquee'
+        self.emit('canvas-blank-clicked')
         self._start_autoscroll()
         self._marquee_base_selection = set(self.selected_ids) if shift else set()
         if not shift and self.selected_ids:
@@ -1207,7 +1361,38 @@ class ChalkboardCanvas(Gtk.Widget):
                     dw_local,
                     dh_local,
                 )
-                set_shape_bounds(shape, new_bounds)
+                if shape.type == ShapeType.TEXT and self._resize_initial_font_size is not None:
+                    sx1, sy1, sx2, sy2 = self._resize_start_bounds
+                    base_h = max(1.0, sy2 - sy1)
+                    nx1, ny1, nx2, ny2 = new_bounds
+                    new_w = max(24.0, nx2 - nx1)
+                    new_h = max(10.0, ny2 - ny1)
+                    if self._resize_handle in ('e', 'w'):
+                        # Side handles wrap text cleanly within the new width
+                        tw, th = measure_text_shape_size(
+                            shape.text,
+                            shape.font_size,
+                            shape.font_family,
+                            max_width=new_w,
+                        )
+                        anchor_x = sx1 if 'e' in self._resize_handle else sx2
+                        left = anchor_x if 'e' in self._resize_handle else anchor_x - tw
+                        set_shape_bounds(shape, (left, sy1, left + tw, sy1 + th))
+                    else:
+                        # Corner / vertical handles scale font size proportionally like tldraw
+                        base_w = max(1.0, sx2 - sx1)
+                        if self._resize_handle in ('n', 's'):
+                            scale = new_h / base_h
+                        else:
+                            scale = max(new_w / base_w, new_h / base_h)
+                        new_fs = max(6.0, self._resize_initial_font_size * scale)
+                        shape.font_size = new_fs
+                        tw, th = measure_text_shape_size(shape.text, new_fs, shape.font_family)
+                        left = sx2 - tw if 'w' in self._resize_handle else sx1
+                        top = sy2 - th if 'n' in self._resize_handle else sy1
+                        set_shape_bounds(shape, (left, top, left + tw, top + th))
+                else:
+                    set_shape_bounds(shape, new_bounds)
                 self.document.update_bindings({shape.id})
                 self.queue_draw()
         elif self._interaction == 'rotate' and self._rotate_shape_id:
@@ -1242,6 +1427,7 @@ class ChalkboardCanvas(Gtk.Widget):
             self.queue_draw()
 
     def _on_drag_end(self, _gesture: Gtk.GestureDrag, _offset_x: float, _offset_y: float) -> None:
+        self._suppress_drag_once = False
         interaction = self._interaction
         self._interaction = None
         self._stop_autoscroll()
@@ -1307,19 +1493,41 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._alt_duplicated_ids.clear()
                 self._notify_history_changed()
             else:
-                after: dict[str, ShapeTransform] = {}
-                for sid in self._transform_before:
-                    shape = self.document.get_shape(sid)
-                    if shape is not None:
-                        after[sid] = ShapeTransform.from_shape(shape)
-                if after and after != self._transform_before:
-                    cmd = TransformShapesCommand(self._transform_before, after)
-                    self.history.execute(cmd, self.document)
-                    self._notify_history_changed()
+                if (
+                    interaction == 'resize'
+                    and self._resize_shape_id
+                    and self._resize_initial_font_size is not None
+                ):
+                    shape = self.document.get_shape(self._resize_shape_id)
+                    orig_tf = self._transform_before.get(self._resize_shape_id)
+                    if shape is not None and orig_tf is not None:
+                        after_tf = ShapeTransform.from_shape(shape)
+                        if after_tf != orig_tf or abs(shape.font_size - self._resize_initial_font_size) > 1e-4:
+                            before_fields = orig_tf.to_fields()
+                            before_fields['font_size'] = self._resize_initial_font_size
+                            after_fields = after_tf.to_fields()
+                            after_fields['font_size'] = shape.font_size
+                            cmd = UpdateFieldsCommand(
+                                {shape.id: before_fields},
+                                {shape.id: after_fields},
+                            )
+                            self.history.execute(cmd, self.document)
+                            self._notify_history_changed()
+                else:
+                    after: dict[str, ShapeTransform] = {}
+                    for sid in self._transform_before:
+                        shape = self.document.get_shape(sid)
+                        if shape is not None:
+                            after[sid] = ShapeTransform.from_shape(shape)
+                    if after and after != self._transform_before:
+                        cmd = TransformShapesCommand(self._transform_before, after)
+                        self.history.execute(cmd, self.document)
+                        self._notify_history_changed()
             self._transform_before.clear()
             self._move_origins.clear()
             self._resize_handle = None
             self._resize_shape_id = None
+            self._resize_initial_font_size = None
             self._rotate_shape_id = None
             self._update_hover_cursor(self._pointer_x, self._pointer_y)
 
@@ -1418,6 +1626,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 return True
             self.clear_selection()
             self.set_tool(Tool.SELECT)
+            self.emit('escape-pressed')
             return True
         if keyval in (Gdk.KEY_Delete, Gdk.KEY_BackSpace):
             self.delete_selected()
@@ -1484,6 +1693,8 @@ class ChalkboardCanvas(Gtk.Widget):
         rect = Graphene.Rect()
         rect.init(0.0, 0.0, float(width), float(height))
         cr = snapshot.append_cairo(rect)
+        accent = self._style_manager.get_accent_color_rgba()
+        accent_rgba = (accent.red, accent.green, accent.blue, accent.alpha) if accent is not None else None
         render_scene(
             cr,
             self.camera,
@@ -1500,4 +1711,8 @@ class ChalkboardCanvas(Gtk.Widget):
             snap_guides=self._snap_guides or None,
             assets=self.assets or None,
             editing_shape_id=self.editing_shape_id,
+            live_edit_text=self._live_edit_text,
+            accent_rgba=accent_rgba,
+            background_style=self.background_style,
+            show_origin_axes=self.show_origin_axes,
         )

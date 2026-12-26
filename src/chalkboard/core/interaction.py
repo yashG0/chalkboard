@@ -120,20 +120,15 @@ def compute_shape_text_height(
     shape: Shape,
     text: str,
     padding: float = SHAPE_TEXT_PADDING,
+    *,
+    measured_text_height: float | None = None,
 ) -> float:
-    """Compute signed height needed for wrapped ``text`` inside ``shape``."""
+    """Compute signed box height from a Pango-measured wrapped text height."""
     if not text:
         return shape.height
-    font_size = shape_text_font_size(shape)
-    inner_w = max(40.0, abs(shape.width) - padding * 2.0)
-    est_chars_per_line = max(4, int(inner_w / max(6.0, font_size * 0.56)))
-    line_count = 0
-    for part in text.split('\n'):
-        if not part:
-            line_count += 1
-        else:
-            line_count += max(1, math.ceil(len(part) / est_chars_per_line))
-    needed_h = line_count * font_size * 1.38 + padding * 2.0 + 4.0
+    if measured_text_height is None:
+        raise ValueError('measured_text_height must be supplied by Pango measurement outside core/')
+    needed_h = float(measured_text_height) + padding * 2.0 + 4.0
     if abs(shape.height) >= needed_h:
         return shape.height
     return math.copysign(needed_h, shape.height if shape.height else 1.0)

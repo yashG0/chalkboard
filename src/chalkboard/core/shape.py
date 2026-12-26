@@ -8,7 +8,13 @@ from typing import Any
 from uuid import uuid4
 
 from .freehand import points_bounds
-from .style import Style
+from .style import (
+    DEFAULT_FONT_FAMILY,
+    DEFAULT_FONT_SIZE,
+    Style,
+    normalize_font_family,
+    normalize_text_align,
+)
 
 Point = tuple[float, float]
 
@@ -60,7 +66,9 @@ class Shape:
     pressures: list[float] = field(default_factory=list)
     is_highlighter: bool = False
     text: str = ''
-    font_size: float = 18.0
+    font_size: float = DEFAULT_FONT_SIZE
+    font_family: str = DEFAULT_FONT_FAMILY
+    text_align: str | None = None
     start_arrow: str = 'none'
     end_arrow: str = 'none'
     start_binding: str | None = None
@@ -151,6 +159,8 @@ class Shape:
             is_highlighter=self.is_highlighter,
             text=self.text,
             font_size=self.font_size,
+            font_family=self.font_family,
+            text_align=self.text_align,
             start_arrow=self.start_arrow,
             end_arrow=self.end_arrow,
             start_binding=self.start_binding if not new_id else None,
@@ -185,6 +195,10 @@ class Shape:
         if self.type == ShapeType.TEXT or self.text:
             data['text'] = self.text
             data['font_size'] = self.font_size
+            if self.font_family != DEFAULT_FONT_FAMILY:
+                data['font_family'] = self.font_family
+            if self.text_align is not None:
+                data['text_align'] = self.text_align
         if self.start_arrow != 'none':
             data['start_arrow'] = self.start_arrow
         if self.end_arrow != 'none':
@@ -228,7 +242,9 @@ class Shape:
             pressures=pressures,
             is_highlighter=bool(raw.get('is_highlighter', False)),
             text=str(raw.get('text', '')),
-            font_size=float(raw.get('font_size', 18.0)),
+            font_size=float(raw.get('font_size', DEFAULT_FONT_SIZE)),
+            font_family=normalize_font_family(raw.get('font_family')),
+            text_align=normalize_text_align(raw.get('text_align')),
             start_arrow=str(raw.get('start_arrow', 'none')),
             end_arrow=str(raw.get('end_arrow', default_end_arrow)),
             start_binding=raw.get('start_binding'),

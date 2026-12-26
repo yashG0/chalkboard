@@ -86,15 +86,23 @@ def compute_snap(
     return (best_dx or 0.0, best_dy or 0.0, guides)
 
 
+def _is_bound_connector(shape: Shape) -> bool:
+    return shape.start_binding is not None or shape.end_binding is not None
+
+
 def compute_alignment_transforms(
     shapes: list[Shape],
     mode: str,
 ) -> tuple[dict[str, ShapeTransform], dict[str, ShapeTransform]]:
-    """Return ``(before, after)`` transforms to align ``shapes`` by ``mode``."""
-    if len(shapes) < 2:
+    """Return ``(before, after)`` transforms to align ``shapes`` by ``mode``.
+
+    Bound connectors are excluded so they stay anchored to their target shapes.
+    """
+    candidates = [s for s in shapes if not _is_bound_connector(s)]
+    if len(candidates) < 2:
         return {}, {}
 
-    bounds_map = {s.id: s.normalized_bounds() for s in shapes}
+    bounds_map = {s.id: s.normalized_bounds() for s in candidates}
     min_x = min(b[0] for b in bounds_map.values())
     max_x = max(b[2] for b in bounds_map.values())
     min_y = min(b[1] for b in bounds_map.values())
@@ -105,7 +113,7 @@ def compute_alignment_transforms(
     before: dict[str, ShapeTransform] = {}
     after: dict[str, ShapeTransform] = {}
 
-    for s in shapes:
+    for s in candidates:
         if s.locked:
             continue
         x1, y1, x2, y2 = bounds_map[s.id]
@@ -144,7 +152,7 @@ def compute_distribution_transforms(
     axis: Literal['h', 'v'],
 ) -> tuple[dict[str, ShapeTransform], dict[str, ShapeTransform]]:
     """Return ``(before, after)`` transforms to evenly space 3+ ``shapes``."""
-    unlocked = [s for s in shapes if not s.locked]
+    unlocked = [s for s in shapes if not s.locked and not _is_bound_connector(s)]
     if len(unlocked) < 3:
         return {}, {}
 

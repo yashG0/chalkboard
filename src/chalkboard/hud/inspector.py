@@ -1,62 +1,105 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Floating properties inspector panel for styling and layer ordering."""
+"""Floating context-aware properties inspector panel for styling and layers."""
 
-from gi.repository import Gtk
+from gi.repository import Adw, Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
-from ..core.style import FILL_PALETTE, STROKE_PALETTE, StrokeStyle
+from ..core.style import (
+    FILL_PALETTE,
+    FONT_FAMILIES,
+    STROKE_PALETTE,
+    TEXT_SIZE_PRESETS,
+    StrokeStyle,
+    compute_active_choice,
+    compute_active_swatch,
+    compute_inspector_sections,
+    effective_text_align,
+    match_size_preset,
+    parse_hex_color,
+    resolve_swatch_color,
+)
 
 STROKE_PRESETS = STROKE_PALETTE
 FILL_PRESETS = FILL_PALETTE
+_RING_COLOR = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
 
 
 class PropertiesInspector(Gtk.Box):
     """Floating style and layer-order inspector bound to ``ChalkboardCanvas``."""
 
     def __init__(self, canvas, **kwargs):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, **kwargs)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0, **kwargs)
         self._canvas = canvas
         self._syncing = False
+        self._has_content = False
+        self._active_stroke: str | None = None
+        self._active_fill: str | None = None
+        self._stroke_swatches: list[tuple[str, Gtk.DrawingArea]] = []
+        self._fill_swatches: list[tuple[str, Gtk.DrawingArea]] = []
+        self._font_buttons: dict[str, Gtk.ToggleButton] = {}
+        self._size_buttons: dict[str, Gtk.ToggleButton] = {}
+        self._text_align_buttons: dict[str, Gtk.ToggleButton] = {}
+        self.get_live_text = lambda: None
+        self._sections: dict[str, list[Gtk.Widget]] = {}
 
         self.add_css_class('card')
+        self.add_css_class('chalkboard-inspector')
         self.set_halign(Gtk.Align.START)
         self.set_valign(Gtk.Align.START)
         self.set_margin_start(14)
         self.set_margin_top(14)
+        self.set_margin_bottom(68)
         self.set_size_request(210, -1)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_propagate_natural_height(True)
+        scroller.set_propagate_natural_width(False)
+        scroller.set_vexpand(False)
+        self.append(scroller)
 
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         inner.set_margin_start(12)
         inner.set_margin_end(12)
         inner.set_margin_top(12)
         inner.set_margin_bottom(12)
-        self.append(inner)
+        scroller.set_child(inner)
 
         # Stroke color row
-        inner.append(_section_label('Stroke'))
+        stroke_lbl = _section_label('Stroke')
         stroke_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         for color, name in STROKE_PRESETS:
-            stroke_box.append(self._color_button(color, name, is_fill=False))
+            btn, area = self._color_button(color, name, is_fill=False)
+            self._stroke_swatches.append((color, area))
+            stroke_box.append(btn)
+        inner.append(stroke_lbl)
         inner.append(stroke_box)
+        self._sections['stroke'] = [stroke_lbl, stroke_box]
 
         # Fill color row
-        inner.append(_section_label('Fill'))
+        fill_lbl = _section_label('Fill')
         fill_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         for color, name in FILL_PRESETS:
-            fill_box.append(self._color_button(color, name, is_fill=True))
+            btn, area = self._color_button(color, name, is_fill=True)
+            self._fill_swatches.append((color, area))
+            fill_box.append(btn)
+        inner.append(fill_lbl)
         inner.append(fill_box)
+        self._sections['fill'] = [fill_lbl, fill_box]
 
         # Stroke width
-        inner.append(_section_label('Stroke Width'))
+        width_lbl = _section_label('Stroke Width')
         self._width_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1.0, 14.0, 0.5)
         self._width_scale.set_draw_value(True)
         self._width_scale.set_value_pos(Gtk.PositionType.RIGHT)
         self._width_scale.set_value(2.0)
         self._width_scale.connect('value-changed', self._on_width_changed)
+        inner.append(width_lbl)
         inner.append(self._width_scale)
+        self._sections['stroke_width'] = [width_lbl, self._width_scale]
 
         # Stroke style
-        inner.append(_section_label('Stroke Style'))
+        style_lbl = _section_label('Stroke Style')
         style_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         style_box.add_css_class('linked')
         self._style_buttons: dict[StrokeStyle, Gtk.ToggleButton] = {}
@@ -76,10 +119,12 @@ class PropertiesInspector(Gtk.Box):
             btn.connect('toggled', self._on_stroke_style_toggled, st)
             self._style_buttons[st] = btn
             style_box.append(btn)
+        inner.append(style_lbl)
         inner.append(style_box)
+        self._sections['stroke_style'] = [style_lbl, style_box]
 
         # Rendering feel: Clean vs Hand-drawn
-        inner.append(_section_label('Rendering'))
+        rough_lbl = _section_label('Rendering')
         rough_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         rough_box.add_css_class('linked')
         self._clean_btn = Gtk.ToggleButton.new_with_label('Clean')
@@ -92,19 +137,72 @@ class PropertiesInspector(Gtk.Box):
         self._sketch_btn.connect('toggled', lambda b: self._apply_style_change(rough=True) if b.get_active() else None)
         rough_box.append(self._clean_btn)
         rough_box.append(self._sketch_btn)
+        inner.append(rough_lbl)
         inner.append(rough_box)
+        self._sections['rough'] = [rough_lbl, rough_box]
+
+        # Text options: Font, Size, Horizontal Alignment (focus_on_click=False keeps inline editor open)
+        text_lbl = _section_label('Text')
+        font_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        font_box.add_css_class('linked')
+        for key, label in FONT_FAMILIES:
+            btn = Gtk.ToggleButton.new_with_label(label)
+            btn.set_hexpand(True)
+            btn.set_focus_on_click(False)
+            btn.set_tooltip_text(f'Font: {label}')
+            btn.update_property([Gtk.AccessibleProperty.LABEL], [f'Font: {label}'])
+            btn.connect('clicked', self._on_font_clicked, key)
+            self._font_buttons[key] = btn
+            font_box.append(btn)
+
+        size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        size_box.add_css_class('linked')
+        for label, size_val in TEXT_SIZE_PRESETS:
+            btn = Gtk.ToggleButton.new_with_label(label)
+            btn.set_hexpand(True)
+            btn.set_focus_on_click(False)
+            btn.set_tooltip_text(f'Text Size: {label}')
+            btn.update_property([Gtk.AccessibleProperty.LABEL], [f'Text Size: {label}'])
+            btn.connect('clicked', self._on_size_clicked, size_val)
+            self._size_buttons[label] = btn
+            size_box.append(btn)
+
+        text_align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        text_align_box.add_css_class('linked')
+        for icon, tip, align_val in (
+            ('format-justify-left-symbolic', 'Align Text Left', 'left'),
+            ('format-justify-center-symbolic', 'Align Text Center', 'center'),
+            ('format-justify-right-symbolic', 'Align Text Right', 'right'),
+        ):
+            btn = Gtk.ToggleButton()
+            btn.set_icon_name(icon)
+            btn.set_hexpand(True)
+            btn.set_focus_on_click(False)
+            btn.set_tooltip_text(tip)
+            btn.update_property([Gtk.AccessibleProperty.LABEL], [tip])
+            btn.connect('clicked', self._on_text_align_clicked, align_val)
+            self._text_align_buttons[align_val] = btn
+            text_align_box.append(btn)
+
+        inner.append(text_lbl)
+        inner.append(font_box)
+        inner.append(size_box)
+        inner.append(text_align_box)
+        self._sections['text_options'] = [text_lbl, font_box, size_box, text_align_box]
 
         # Opacity
-        inner.append(_section_label('Opacity'))
+        opacity_lbl = _section_label('Opacity')
         self._opacity_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1.0, 0.05)
         self._opacity_scale.set_draw_value(True)
         self._opacity_scale.set_value_pos(Gtk.PositionType.RIGHT)
         self._opacity_scale.set_value(1.0)
         self._opacity_scale.connect('value-changed', self._on_opacity_changed)
+        inner.append(opacity_lbl)
         inner.append(self._opacity_scale)
+        self._sections['opacity'] = [opacity_lbl, self._opacity_scale]
 
         # Layer ordering
-        inner.append(_section_label('Layers'))
+        layer_lbl = _section_label('Layers')
         layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         layer_box.add_css_class('linked')
         for icon, tip, mode in (
@@ -115,57 +213,117 @@ class PropertiesInspector(Gtk.Box):
         ):
             btn = Gtk.Button.new_from_icon_name(icon)
             btn.set_tooltip_text(tip)
+            btn.update_property([Gtk.AccessibleProperty.LABEL], [tip])
             btn.set_hexpand(True)
             btn.connect('clicked', self._on_reorder_clicked, mode)
             layer_box.append(btn)
+        inner.append(layer_lbl)
         inner.append(layer_box)
+        self._sections['layers'] = [layer_lbl, layer_box]
 
-        # Align & Distribute
-        inner.append(_section_label('Align & Distribute'))
+        # Align
+        align_lbl = _section_label('Align')
         align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         align_box.add_css_class('linked')
-        for label, tip, mode in (
-            ('L', 'Align Left', 'left'),
-            ('C', 'Align Center Horizontally', 'center_x'),
-            ('R', 'Align Right', 'right'),
-            ('T', 'Align Top', 'top'),
-            ('M', 'Align Middle Vertically', 'center_y'),
-            ('B', 'Align Bottom', 'bottom'),
+        for tip, mode in (
+            ('Align Left', 'left'),
+            ('Align Center Horizontally', 'center_x'),
+            ('Align Right', 'right'),
+            ('Align Top', 'top'),
+            ('Align Middle Vertically', 'center_y'),
+            ('Align Bottom', 'bottom'),
         ):
-            btn = Gtk.Button.new_with_label(label)
-            btn.set_tooltip_text(tip)
-            btn.set_hexpand(True)
+            btn = _symbolic_icon_button(_make_align_icon_draw_func(mode), tip)
             btn.connect('clicked', lambda _b, m=mode: self._canvas.align_selected(m))
             align_box.append(btn)
+        inner.append(align_lbl)
         inner.append(align_box)
+        self._sections['align'] = [align_lbl, align_box]
 
+        # Distribute
+        dist_lbl = _section_label('Distribute')
         dist_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         dist_box.add_css_class('linked')
-        for label, tip, axis in (
-            ('Dist H', 'Distribute Horizontally', 'h'),
-            ('Dist V', 'Distribute Vertically', 'v'),
+        for tip, axis in (
+            ('Distribute Horizontally', 'h'),
+            ('Distribute Vertically', 'v'),
         ):
-            btn = Gtk.Button.new_with_label(label)
-            btn.set_tooltip_text(tip)
-            btn.set_hexpand(True)
+            btn = _symbolic_icon_button(_make_distribute_icon_draw_func(axis), tip)
             btn.connect('clicked', lambda _b, a=axis: self._canvas.distribute_selected(a))
             dist_box.append(btn)
+        inner.append(dist_lbl)
         inner.append(dist_box)
+        self._sections['distribute'] = [dist_lbl, dist_box]
 
-        self._canvas.connect('selection-changed', lambda *_: self.sync_from_selection())
+        self._style_manager = Adw.StyleManager.get_default()
+        self._style_manager.connect('notify::dark', lambda *_: self._redraw_swatches())
+        self._style_manager.connect('notify::accent-color', lambda *_: self._redraw_swatches())
         self.sync_from_selection()
 
-    def _color_button(self, color: str, name: str, *, is_fill: bool) -> Gtk.Button:
+    @property
+    def has_content(self) -> bool:
+        return self._has_content
+
+    def _color_button(self, color: str, name: str, *, is_fill: bool) -> tuple[Gtk.Button, Gtk.DrawingArea]:
         btn = Gtk.Button()
         btn.set_tooltip_text(name)
+        btn.update_property([Gtk.AccessibleProperty.LABEL], [f'{"Fill" if is_fill else "Stroke"}: {name}'])
         btn.set_size_request(26, 26)
         swatch = Gtk.DrawingArea()
-        swatch.set_content_width(14)
-        swatch.set_content_height(14)
-        swatch.set_draw_func(_make_swatch_draw_func(color))
+        swatch.set_content_width(18)
+        swatch.set_content_height(18)
+        swatch.set_draw_func(self._make_swatch_draw_func(color, is_fill=is_fill))
         btn.set_child(swatch)
         btn.connect('clicked', self._on_color_clicked, color, is_fill)
-        return btn
+        return btn, swatch
+
+    def _make_swatch_draw_func(self, color: str, *, is_fill: bool):
+        normalized = color.strip().lower()
+
+        def _draw(_area, cr, width, height):
+            dark = self._style_manager.get_dark()
+            display_hex = color if is_fill else resolve_swatch_color(color, dark)
+            rgba = parse_hex_color(display_hex)
+            active = self._active_fill if is_fill else self._active_stroke
+            is_active = active is not None and active == normalized
+
+            pad = 3.0
+            rx, ry = pad, pad
+            rw, rh = width - pad * 2.0, height - pad * 2.0
+
+            if is_active:
+                accent = self._style_manager.get_accent_color_rgba()
+                ring = (accent.red, accent.green, accent.blue, 1.0) if accent is not None else _RING_COLOR
+                cr.set_source_rgba(*ring)
+                cr.set_line_width(2.0)
+                cr.rectangle(1.0, 1.0, width - 2.0, height - 2.0)
+                cr.stroke()
+
+            if rgba is None:
+                cr.set_source_rgba(0.6, 0.6, 0.6, 0.7)
+                cr.set_line_width(1.3)
+                cr.move_to(rx + 1.0, ry + rh - 1.0)
+                cr.line_to(rx + rw - 1.0, ry + 1.0)
+                cr.stroke()
+                cr.rectangle(rx, ry, rw, rh)
+                cr.stroke()
+            else:
+                cr.set_source_rgba(*rgba)
+                cr.rectangle(rx, ry, rw, rh)
+                cr.fill_preserve()
+                border_alpha = 0.35 if not dark else 0.45
+                border_rgb = (0.0, 0.0, 0.0) if not dark else (1.0, 1.0, 1.0)
+                cr.set_source_rgba(*border_rgb, border_alpha)
+                cr.set_line_width(0.8)
+                cr.stroke()
+
+        return _draw
+
+    def _redraw_swatches(self) -> None:
+        for _color, area in self._stroke_swatches:
+            area.queue_draw()
+        for _color, area in self._fill_swatches:
+            area.queue_draw()
 
     def _apply_style_change(self, *, coalesce_key: str | None = None, **changes) -> None:
         if self._syncing:
@@ -175,6 +333,7 @@ class PropertiesInspector(Gtk.Box):
 
         selected = [s for s in self._canvas.document.shapes if s.id in self._canvas.selected_ids]
         if not selected:
+            self._update_active_swatches([])
             return
         before = {s.id: s.style.copy() for s in selected}
         after = {}
@@ -188,6 +347,36 @@ class PropertiesInspector(Gtk.Box):
             self._canvas.history.execute(cmd, self._canvas.document)
             self._canvas.emit('history-changed')
             self._canvas.queue_draw()
+        self._update_active_swatches([self._canvas.document.get_shape(s.id) or s for s in selected])
+
+    def _update_active_swatches(self, selected: list) -> None:
+        self._active_stroke = compute_active_swatch(
+            [s.style.stroke for s in selected],
+            self._canvas.active_style.stroke,
+        )
+        self._active_fill = compute_active_swatch(
+            [s.style.fill for s in selected],
+            self._canvas.active_style.fill,
+        )
+        self._redraw_swatches()
+
+    def _on_font_clicked(self, _btn: Gtk.ToggleButton, family: str) -> None:
+        if self._syncing:
+            return
+        self._canvas.apply_text_options(font_family=family, live_text=self.get_live_text())
+        self.sync_from_selection()
+
+    def _on_size_clicked(self, _btn: Gtk.ToggleButton, size_val: float) -> None:
+        if self._syncing:
+            return
+        self._canvas.apply_text_options(font_size=size_val, live_text=self.get_live_text())
+        self.sync_from_selection()
+
+    def _on_text_align_clicked(self, _btn: Gtk.ToggleButton, align_val: str) -> None:
+        if self._syncing:
+            return
+        self._canvas.apply_text_options(text_align=align_val, live_text=self.get_live_text())
+        self.sync_from_selection()
 
     def _on_color_clicked(self, _btn, color: str, is_fill: bool) -> None:
         if is_fill:
@@ -224,8 +413,43 @@ class PropertiesInspector(Gtk.Box):
             self._canvas.emit('history-changed')
             self._canvas.queue_draw()
 
-    def sync_from_selection(self) -> None:
+    def sync_from_selection(self, *, force_open: bool = False) -> None:
         selected = [s for s in self._canvas.document.shapes if s.id in self._canvas.selected_ids]
+        editing_id = self._canvas.editing_shape_id
+        editing = editing_id is not None
+        has_text = any(bool(s.text) for s in selected)
+        sections = compute_inspector_sections(
+            self._canvas.active_tool.value,
+            [s.type.value for s in selected],
+            has_text=has_text,
+            editing=editing,
+            force_open=force_open,
+        )
+        self._has_content = sections.visible
+        for name, widgets in self._sections.items():
+            show = bool(getattr(sections, name))
+            for widget in widgets:
+                widget.set_visible(show)
+
+        text_targets = list(selected)
+        if editing_id:
+            edited = self._canvas.document.get_shape(editing_id)
+            if edited is not None and edited not in text_targets:
+                text_targets.append(edited)
+
+        if text_targets:
+            active_family = compute_active_choice([s.font_family for s in text_targets])
+            active_size = compute_active_choice([match_size_preset(s.font_size) for s in text_targets])
+            active_align = compute_active_choice(
+                [effective_text_align(s.type.value, s.text_align) for s in text_targets]
+            )
+        else:
+            active_family = self._canvas.active_font_family
+            active_size = match_size_preset(self._canvas.active_font_size)
+            active_align = self._canvas.active_text_align or (
+                'left' if self._canvas.active_tool.value == 'text' else 'center'
+            )
+
         style = selected[0].style if selected else self._canvas.active_style
         self._syncing = True
         try:
@@ -238,6 +462,13 @@ class PropertiesInspector(Gtk.Box):
                 self._sketch_btn.set_active(True)
             elif not style.rough and not self._clean_btn.get_active():
                 self._clean_btn.set_active(True)
+            for key, fbtn in self._font_buttons.items():
+                fbtn.set_active(key == active_family)
+            for label, sbtn in self._size_buttons.items():
+                sbtn.set_active(label == active_size)
+            for align_val, abtn in self._text_align_buttons.items():
+                abtn.set_active(align_val == active_align)
+            self._update_active_swatches(selected)
         finally:
             self._syncing = False
 
@@ -250,26 +481,95 @@ def _section_label(text: str) -> Gtk.Label:
     return lbl
 
 
-def _make_swatch_draw_func(color: str):
-    from ..core.style import parse_hex_color
+def _symbolic_icon_button(draw_func, tooltip: str) -> Gtk.Button:
+    btn = Gtk.Button()
+    btn.set_tooltip_text(tooltip)
+    btn.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
+    btn.set_hexpand(True)
+    area = Gtk.DrawingArea()
+    area.set_content_width(16)
+    area.set_content_height(16)
+    area.set_halign(Gtk.Align.CENTER)
+    area.set_valign(Gtk.Align.CENTER)
+    area.set_draw_func(draw_func)
+    btn.set_child(area)
+    return btn
 
-    rgba = parse_hex_color(color)
 
-    def _draw(_area, cr, width, height):
-        if rgba is None:
-            cr.set_source_rgba(0.6, 0.6, 0.6, 0.7)
-            cr.set_line_width(1.5)
-            cr.move_to(2, height - 2)
-            cr.line_to(width - 2, 2)
+def _set_fg(area: Gtk.DrawingArea, cr) -> None:
+    color = area.get_color()
+    cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+
+
+def _make_align_icon_draw_func(mode: str):
+    def _draw(area, cr, _w, _h):
+        _set_fg(area, cr)
+        cr.set_line_width(1.5)
+        if mode == 'left':
+            cr.move_to(2.25, 1.5)
+            cr.line_to(2.25, 14.5)
             cr.stroke()
-            cr.rectangle(1, 1, width - 2, height - 2)
+            cr.rectangle(4.5, 3.5, 9.0, 3.5)
+            cr.rectangle(4.5, 9.0, 5.5, 3.5)
+            cr.fill()
+        elif mode == 'center_x':
+            cr.move_to(8.0, 1.5)
+            cr.line_to(8.0, 14.5)
             cr.stroke()
+            cr.rectangle(3.0, 3.5, 10.0, 3.5)
+            cr.rectangle(5.0, 9.0, 6.0, 3.5)
+            cr.fill()
+        elif mode == 'right':
+            cr.move_to(13.75, 1.5)
+            cr.line_to(13.75, 14.5)
+            cr.stroke()
+            cr.rectangle(2.5, 3.5, 9.0, 3.5)
+            cr.rectangle(6.0, 9.0, 5.5, 3.5)
+            cr.fill()
+        elif mode == 'top':
+            cr.move_to(1.5, 2.25)
+            cr.line_to(14.5, 2.25)
+            cr.stroke()
+            cr.rectangle(3.5, 4.5, 3.5, 9.0)
+            cr.rectangle(9.0, 4.5, 3.5, 5.5)
+            cr.fill()
+        elif mode == 'center_y':
+            cr.move_to(1.5, 8.0)
+            cr.line_to(14.5, 8.0)
+            cr.stroke()
+            cr.rectangle(3.5, 3.0, 3.5, 10.0)
+            cr.rectangle(9.0, 5.0, 3.5, 6.0)
+            cr.fill()
+        elif mode == 'bottom':
+            cr.move_to(1.5, 13.75)
+            cr.line_to(14.5, 13.75)
+            cr.stroke()
+            cr.rectangle(3.5, 2.5, 3.5, 9.0)
+            cr.rectangle(9.0, 6.0, 3.5, 5.5)
+            cr.fill()
+
+    return _draw
+
+
+def _make_distribute_icon_draw_func(axis: str):
+    def _draw(area, cr, _w, _h):
+        _set_fg(area, cr)
+        cr.set_line_width(1.5)
+        if axis == 'h':
+            cr.move_to(2.25, 2.0)
+            cr.line_to(2.25, 14.0)
+            cr.move_to(13.75, 2.0)
+            cr.line_to(13.75, 14.0)
+            cr.stroke()
+            cr.rectangle(5.75, 4.0, 4.5, 8.0)
+            cr.fill()
         else:
-            cr.set_source_rgba(*rgba)
-            cr.rectangle(1, 1, width - 2, height - 2)
-            cr.fill_preserve()
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.25)
-            cr.set_line_width(1.0)
+            cr.move_to(2.0, 2.25)
+            cr.line_to(14.0, 2.25)
+            cr.move_to(2.0, 13.75)
+            cr.line_to(14.0, 13.75)
             cr.stroke()
+            cr.rectangle(4.0, 5.75, 8.0, 4.5)
+            cr.fill()
 
     return _draw

@@ -14,6 +14,8 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from .config import APP_ID, APP_NAME, APP_VERSION, RESOURCE_BASE_PATH
+from .hud.preferences_dialog import show_preferences_dialog
+from .io.json import load_preferences, save_preferences
 from .window import ChalkboardWindow
 
 
@@ -28,33 +30,63 @@ class ChalkboardApplication(Adw.Application):
         )
         self._version = version
         self._pkgdatadir = pkgdatadir
+        self._prefs = load_preferences()
         self.create_action('quit', lambda *_: self.quit(), ['<control>q'])
         self.create_action('about', self.on_about_action)
         self.create_action('shortcuts', self.on_shortcuts_action, ['<control>question'])
-        self.create_action('preferences', self.on_preferences_action)
+        self.create_action('preferences', self.on_preferences_action, ['<control>comma'])
 
         scheme_action = Gio.SimpleAction.new_stateful(
             'color-scheme',
             GLib.VariantType.new('s'),
-            GLib.Variant.new_string('default'),
+            GLib.Variant.new_string(self._prefs['color_scheme']),
         )
         scheme_action.connect('activate', self.on_color_scheme_action)
         self.add_action(scheme_action)
+        self._apply_color_scheme(self._prefs['color_scheme'])
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        if self._pkgdatadir:
-            icons_dir = os.path.join(os.path.dirname(self._pkgdatadir), 'icons')
-            display = Gdk.Display.get_default()
-            if display is not None and os.path.isdir(icons_dir):
-                icon_theme = Gtk.IconTheme.get_for_display(display)
-                icon_theme.add_search_path(icons_dir)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            if self._pkgdatadir:
+                icons_dir = os.path.join(os.path.dirname(self._pkgdatadir), 'icons')
+                if os.path.isdir(icons_dir):
+                    icon_theme = Gtk.IconTheme.get_for_display(display)
+                    icon_theme.add_search_path(icons_dir)
+            css = Gtk.CssProvider()
+            css.load_from_data(
+                b"""
+                .chalkboard-toolbar button {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                }
+                .chalkboard-toolbar button:checked {
+                    background-color: var(--accent-bg-color);
+                    color: var(--accent-fg-color);
+                }
+                .chalkboard-toolbar button:checked:hover {
+                    background-color: color-mix(in srgb, var(--accent-bg-color) 88%, white);
+                }
+                .chalkboard-inspector .linked button:checked {
+                    background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
+                    color: var(--accent-color);
+                    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, transparent);
+                }
+                """
+            )
+            Gtk.StyleContext.add_provider_for_display(
+                display,
+                css,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
 
     def do_activate(self):
         """Raise the main window, creating it if necessary."""
         win = self.props.active_window
         if not win:
             win = ChalkboardWindow(application=self)
+            self._apply_prefs_to_window(win)
         win.present()
 
     def do_open(self, files, n_files, _hint):
@@ -89,9 +121,7 @@ class ChalkboardApplication(Adw.Application):
         if dialog is not None:
             dialog.present(self.props.active_window)
 
-    def on_color_scheme_action(self, action, parameter):
-        value = parameter.get_string()
-        action.set_state(parameter)
+    def _apply_color_scheme(self, value: str) -> None:
         manager = Adw.StyleManager.get_default()
         if value == 'light':
             manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
@@ -100,11 +130,57 @@ class ChalkboardApplication(Adw.Application):
         else:
             manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
 
+    def _apply_prefs_to_window(self, win: ChalkboardWindow) -> None:
+        win.canvas.background_style = self._prefs['background_style']
+        win.canvas.show_origin_axes = self._prefs['show_origin_axes']
+        win.canvas.queue_draw()
+
+    def _update_preferences(
+        self,
+        *,
+        color_scheme: str,
+        background_style: str,
+        show_origin_axes: bool,
+    ) -> None:
+        self._prefs = {
+            'color_scheme': color_scheme,
+            'background_style': background_style,
+            'show_origin_axes': show_origin_axes,
+        }
+        action = self.lookup_action('color-scheme')
+        if action is not None:
+            action.set_state(GLib.Variant.new_string(color_scheme))
+        self._apply_color_scheme(color_scheme)
+        for win in self.get_windows():
+            if hasattr(win, 'canvas'):
+                self._apply_prefs_to_window(win)
+        try:
+            save_preferences(self._prefs)
+        except OSError:
+            pass
+
+    def on_color_scheme_action(self, action, parameter):
+        value = parameter.get_string()
+        action.set_state(parameter)
+        self._prefs['color_scheme'] = value
+        self._apply_color_scheme(value)
+        try:
+            save_preferences(self._prefs)
+        except OSError:
+            pass
+
     def on_preferences_action(self, widget, _param):
-        """Callback for the app.preferences action."""
+        """Open the Chalkboard Preferences dialog."""
         win = self.props.active_window
-        if win is not None and hasattr(win, 'show_toast'):
-            win.show_toast('Use the Style Inspector and Theme menu to customize Chalkboard')
+        if win is None:
+            return
+        show_preferences_dialog(
+            win,
+            color_scheme=self._prefs['color_scheme'],
+            background_style=self._prefs['background_style'],
+            show_origin_axes=self._prefs['show_origin_axes'],
+            on_change=self._update_preferences,
+        )
 
     def create_action(self, name, callback, shortcuts=None):
         """Add an application action with optional accelerators."""

@@ -11,12 +11,14 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from .canvas.text_overlay import TextEditorOverlay
 from .canvas.widget import ChalkboardCanvas
 from .core.document import Document
+from .core.geometry import arrow_midpoint
 from .core.interaction import (
     editor_screen_rect,
     shape_text_font_size,
     shape_text_inner_rect,
 )
 from .core.shape import ShapeType
+from .core.style import effective_text_align
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
 from .hud.toolbar import FloatingToolbar
@@ -59,13 +61,15 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._zoom_bar = ZoomBar(self.canvas)
         self.canvas_overlay.add_overlay(self._zoom_bar)
 
+        self._inspector_user_hidden = True
+        self._inspector_user_shown = False
+        self._syncing_inspector_btn = False
         self._inspector = PropertiesInspector(self.canvas)
-        self._inspector.set_visible(False)
-        self.canvas_overlay.add_overlay(self._inspector)
-        self.inspector_button.connect(
-            'toggled',
-            lambda btn: self._inspector.set_visible(btn.get_active()),
+        self._inspector.get_live_text = lambda: (
+            self._text_editor.get_current_text() if self._text_editor.is_open else None
         )
+        self.canvas_overlay.add_overlay(self._inspector)
+        self.inspector_button.connect('toggled', self._on_inspector_button_toggled)
 
         self._current_path: Path | None = None
         self._dirty = False
@@ -75,9 +79,17 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._setup_actions()
 
         self.canvas.connect('camera-changed', self._on_camera_changed)
+        self.canvas.connect('tool-changed', lambda *_: self._on_context_changed())
+        self.canvas.connect('selection-changed', lambda *_: self._on_context_changed())
         self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
+        self.canvas.connect('text-options-changed', lambda *_: self._on_text_options_changed())
+        self.canvas.connect('canvas-blank-clicked', lambda *_: self._hide_inspector())
+        self.canvas.connect('escape-pressed', lambda *_: self._hide_inspector())
+        insp_key = Gtk.EventControllerKey.new()
+        insp_key.connect('key-pressed', self._on_inspector_key_pressed)
+        self._inspector.add_controller(insp_key)
         self._editing_target: tuple[str, float, float] | None = None
         self.canvas.connect('file-open-requested', lambda _c, p: self._confirm_discard(lambda: self.open_path(p)))
         self.tool_lock_button.connect(
@@ -90,7 +102,19 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.connect('close-request', self._on_close_request)
 
         self._autosave_id = GLib.timeout_add_seconds(AUTOSAVE_INTERVAL_SECONDS, self._on_autosave)
+        self._setup_responsive_layout()
+        self._update_inspector_visibility()
         self._update_title()
+
+    def _setup_responsive_layout(self) -> None:
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse('max-width: 1096px'))
+        bp.connect('apply', lambda *_: self._set_compact_layout(True))
+        bp.connect('unapply', lambda *_: self._set_compact_layout(False))
+        self.add_breakpoint(bp)
+
+    def _set_compact_layout(self, compact: bool) -> None:
+        self._zoom_bar.set_margin_bottom(64 if compact else 14)
+        self._inspector.set_margin_bottom(114 if compact else 68)
 
     def show_toast(self, message: str) -> None:
         """Display a brief non-blocking toast notification."""
@@ -133,12 +157,20 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     def _on_first_map(self, _widget) -> None:
         if not self._centered:
-            self._centered = True
-            width = self.canvas.get_width() or self.get_default_size()[0]
-            height = self.canvas.get_height() or self.get_default_size()[1]
-            self.canvas.camera.center_on(0.0, 0.0, width, height)
-            self.canvas.queue_draw()
+            GLib.idle_add(self._center_when_allocated)
             self._check_recovery()
+
+    def _center_when_allocated(self) -> bool:
+        if self._centered:
+            return False
+        width = self.canvas.get_width()
+        height = self.canvas.get_height()
+        if width <= 0 or height <= 0:
+            return True
+        self._centered = True
+        self.canvas.camera.center_on(0.0, 0.0, width, height)
+        self.canvas.queue_draw()
+        return False
 
     def _check_recovery(self) -> None:
         recovered = load_recovery()
@@ -179,22 +211,64 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             'changes-prevent-symbolic' if locked else 'changes-allow-symbolic'
         )
 
+    def _hide_inspector(self) -> None:
+        if not self._inspector.get_visible() and self._inspector_user_hidden:
+            return
+        self._inspector_user_hidden = True
+        self._inspector_user_shown = False
+        self._update_inspector_visibility()
+
+    def _on_inspector_key_pressed(self, _ctrl, keyval: int, _keycode: int, _state) -> bool:
+        if keyval == Gdk.KEY_Escape and not self._text_editor.is_open:
+            self._hide_inspector()
+            self.canvas.grab_focus()
+            return True
+        return False
+
+    def _on_inspector_button_toggled(self, btn: Gtk.ToggleButton) -> None:
+        if self._syncing_inspector_btn:
+            return
+        if btn.get_active():
+            self._inspector_user_hidden = False
+            self._inspector_user_shown = True
+        else:
+            self._inspector_user_hidden = True
+            self._inspector_user_shown = False
+        self._on_context_changed()
+
+    def _update_inspector_visibility(self) -> None:
+        natural_has_content = self._inspector.has_content
+        show = natural_has_content and not self._inspector_user_hidden
+        self._inspector.set_visible(show)
+        if self.inspector_button.get_active() != show:
+            self._syncing_inspector_btn = True
+            try:
+                self.inspector_button.set_active(show)
+            finally:
+                self._syncing_inspector_btn = False
+
+    def _on_context_changed(self) -> None:
+        self._inspector.sync_from_selection(force_open=self._inspector_user_shown)
+        self._update_inspector_visibility()
+
     def _on_history_changed(self, _canvas) -> None:
         self.undo_button.set_sensitive(self.canvas.history.can_undo)
         self.redo_button.set_sensitive(self.canvas.history.can_redo)
         self._set_dirty(True)
-        self._inspector.sync_from_selection()
+        self._on_context_changed()
 
     def _compute_editor_geometry(
         self,
         shape_id: str,
         wx: float,
         wy: float,
-    ) -> tuple[float, float, float, float, float, bool]:
+    ) -> tuple[float, float, float, float, float, str, str, bool]:
         if shape_id:
             shape = self.canvas.document.get_shape(shape_id)
             if shape is not None:
                 font_size = shape_text_font_size(shape)
+                font_family = shape.font_family
+                align = effective_text_align(shape.type.value, shape.text_align)
                 if shape.type in (
                     ShapeType.RECTANGLE,
                     ShapeType.ELLIPSE,
@@ -207,20 +281,69 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                         self.canvas.camera,
                         font_size,
                     )
-                    return sx, sy, sw, sh, font_px, True
+                    return sx, sy, sw, sh, font_px, font_family, align, True
+                if shape.type == ShapeType.FRAME:
+                    x1, y1, x2, _y2 = shape.normalized_bounds()
+                    font_pt = 11.0
+                    sx, sy = self.canvas.camera.world_to_screen(x1, y1 - 30.0)
+                    font_px = max(8.0, font_pt * self.canvas.camera.zoom)
+                    box_w = max(140.0, (x2 - x1) * self.canvas.camera.zoom)
+                    box_h = max(28.0, font_px * (96.0 / 72.0) * 1.8)
+                    return sx, sy, box_w, box_h, font_px, 'sans', 'left', False
+                if shape.type in (ShapeType.LINE, ShapeType.ARROW):
+                    mx, my = arrow_midpoint(
+                        shape.x,
+                        shape.y,
+                        shape.x + shape.width,
+                        shape.y + shape.height,
+                        shape.curve_offset,
+                    )
+                    sx, sy = self.canvas.camera.world_to_screen(mx, my)
+                    font_px = max(8.0, font_size * self.canvas.camera.zoom)
+                    box_w = max(160.0, 220.0 * self.canvas.camera.zoom)
+                    box_h = max(36.0, font_px * (96.0 / 72.0) * 2.4)
+                    return sx - box_w / 2.0, sy - box_h / 2.0, box_w, box_h, font_px, font_family, 'center', True
                 sx, sy = self.canvas.camera.world_to_screen(wx, wy)
                 font_px = max(8.0, font_size * self.canvas.camera.zoom)
-                return sx, sy, max(120.0, shape.width * self.canvas.camera.zoom), max(32.0, font_px * 1.8), font_px, False
+                return sx, sy, max(120.0, shape.width * self.canvas.camera.zoom), max(32.0, font_px * 1.8), font_px, font_family, align, False
         sx, sy = self.canvas.camera.world_to_screen(wx, wy)
-        font_px = max(8.0, 18.0 * self.canvas.camera.zoom)
-        return sx, sy, 180.0, max(32.0, font_px * 1.8), font_px, False
+        font_px = max(8.0, self.canvas.active_font_size * self.canvas.camera.zoom)
+        font_family = self.canvas.active_font_family
+        align = self.canvas.active_text_align or 'left'
+        return sx, sy, 180.0, max(32.0, font_px * 1.8), font_px, font_family, align, False
+
+    def _on_text_options_changed(self) -> None:
+        if self._text_editor.is_open and self._editing_target is not None:
+            sid, wx, wy = self._editing_target
+            sx, sy, sw, sh, font_px, font_family, align, _centered = self._compute_editor_geometry(sid, wx, wy)
+            dark = Adw.StyleManager.get_default().get_dark()
+            self._text_editor.reposition(
+                sx,
+                sy,
+                sw,
+                sh,
+                font_px=font_px,
+                font_family=font_family,
+                align=align,
+                dark=dark,
+            )
+        self._on_context_changed()
 
     def _on_camera_changed(self, _canvas) -> None:
         if self._text_editor.is_open and self._editing_target is not None:
             sid, wx, wy = self._editing_target
-            sx, sy, sw, sh, font_px, _centered = self._compute_editor_geometry(sid, wx, wy)
+            sx, sy, sw, sh, font_px, font_family, align, _centered = self._compute_editor_geometry(sid, wx, wy)
             dark = Adw.StyleManager.get_default().get_dark()
-            self._text_editor.reposition(sx, sy, sw, sh, font_px=font_px, dark=dark)
+            self._text_editor.reposition(
+                sx,
+                sy,
+                sw,
+                sh,
+                font_px=font_px,
+                font_family=font_family,
+                align=align,
+                dark=dark,
+            )
 
     def _on_text_edit_requested(self, _canvas, shape_id: str, wx: float, wy: float) -> None:
         if self._text_editor.is_open:
@@ -234,18 +357,28 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self._editing_target = (shape_id, wx, wy)
         self.canvas.begin_text_edit(shape_id)
-        sx, sy, sw, sh, font_px, centered = self._compute_editor_geometry(shape_id, wx, wy)
+        sx, sy, sw, sh, font_px, font_family, align, centered = self._compute_editor_geometry(shape_id, wx, wy)
         dark = Adw.StyleManager.get_default().get_dark()
 
         def _on_change(text: str) -> None:
             if shape_id and self.canvas.preview_shape_text(shape_id, text):
-                nsx, nsy, nsw, nsh, nfont_px, _ = self._compute_editor_geometry(shape_id, wx, wy)
-                self._text_editor.reposition(nsx, nsy, nsw, nsh, font_px=nfont_px, dark=dark)
+                nsx, nsy, nsw, nsh, nfont_px, nfam, nalign, _c = self._compute_editor_geometry(shape_id, wx, wy)
+                self._text_editor.reposition(
+                    nsx,
+                    nsy,
+                    nsw,
+                    nsh,
+                    font_px=nfont_px,
+                    font_family=nfam,
+                    align=nalign,
+                    dark=dark,
+                )
 
         def _commit(text: str) -> None:
             self._editing_target = None
             if self.canvas.commit_text(shape_id, wx, wy, text):
                 self._set_dirty(True)
+            self._on_context_changed()
             if self.get_focus() is None:
                 self.canvas.grab_focus()
 
@@ -257,10 +390,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             width=sw,
             height=sh,
             font_px=font_px,
+            font_family=font_family,
+            align=align,
             centered=centered,
             dark=dark,
             on_change=_on_change,
         )
+        self._on_context_changed()
 
     def _apply_loaded_document(
         self,
@@ -282,7 +418,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
         self.canvas.emit('camera-changed')
-        self._inspector.sync_from_selection()
+        self._on_context_changed()
         self._update_title()
         self.canvas.queue_draw()
 
@@ -317,7 +453,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
         self.canvas.reset_view()
-        self._inspector.sync_from_selection()
+        self._on_context_changed()
         self._update_title()
         self.canvas.queue_draw()
 
@@ -458,10 +594,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 dark=dark,
                 assets=self.canvas.assets,
             )
-            texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(png_data))
             display = self.get_display()
             if display is not None:
-                display.get_clipboard().set_texture(texture)
+                provider = Gdk.ContentProvider.new_for_bytes('image/png', GLib.Bytes.new(png_data))
+                display.get_clipboard().set_content(provider)
             label = 'selection PNG' if selection_only else 'PNG'
             self.show_toast(f'Copied {label} to clipboard')
         except Exception as exc:

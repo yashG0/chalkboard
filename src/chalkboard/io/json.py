@@ -189,3 +189,68 @@ def clear_recovery(path: Path | None = None) -> None:
         target.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+VALID_COLOR_SCHEMES = ('default', 'light', 'dark')
+VALID_BACKGROUND_STYLES = ('grid', 'dots', 'none')
+
+
+def default_preferences() -> dict[str, Any]:
+    return {
+        'color_scheme': 'default',
+        'background_style': 'grid',
+        'show_origin_axes': True,
+    }
+
+
+def default_preferences_path() -> Path:
+    xdg_config = os.environ.get('XDG_CONFIG_HOME')
+    base = Path(xdg_config) if xdg_config else (Path.home() / '.config')
+    return base / 'chalkboard' / 'preferences.json'
+
+
+def load_preferences(path: Path | None = None) -> dict[str, Any]:
+    prefs = default_preferences()
+    target = path if path is not None else default_preferences_path()
+    if not target.exists():
+        return prefs
+    try:
+        raw = json.loads(target.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return prefs
+    if isinstance(raw, dict):
+        scheme = raw.get('color_scheme')
+        if scheme in VALID_COLOR_SCHEMES:
+            prefs['color_scheme'] = scheme
+        bg = raw.get('background_style')
+        if bg in VALID_BACKGROUND_STYLES:
+            prefs['background_style'] = bg
+        axes = raw.get('show_origin_axes')
+        if isinstance(axes, bool):
+            prefs['show_origin_axes'] = axes
+    return prefs
+
+
+def save_preferences(prefs: dict[str, Any], path: Path | None = None) -> Path:
+    target = path if path is not None else default_preferences_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    clean = default_preferences()
+    if prefs.get('color_scheme') in VALID_COLOR_SCHEMES:
+        clean['color_scheme'] = prefs['color_scheme']
+    if prefs.get('background_style') in VALID_BACKGROUND_STYLES:
+        clean['background_style'] = prefs['background_style']
+    if isinstance(prefs.get('show_origin_axes'), bool):
+        clean['show_origin_axes'] = prefs['show_origin_axes']
+    payload = json.dumps(clean, indent=2) + '\n'
+    fd, tmp_name = tempfile.mkstemp(prefix='.prefs-', suffix='.tmp', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(payload)
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return target

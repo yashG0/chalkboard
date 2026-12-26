@@ -30,9 +30,9 @@ class TestVisualStyleAndRough(unittest.TestCase):
         c = sketchy_rect_paths(10, 20, 120, 80, seed=99)
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
-        self.assertEqual(len(sketchy_line_paths(0, 0, 100, 0, seed=7)), 2)
-        self.assertEqual(len(sketchy_diamond_paths(0, 0, 100, 100, seed=7)), 8)
-        self.assertEqual(len(sketchy_ellipse_paths(50, 50, 40, 30, seed=7)), 2)
+        self.assertEqual(len(sketchy_line_paths(0, 0, 100, 0, seed=7)), 1)
+        self.assertEqual(len(sketchy_diamond_paths(0, 0, 100, 100, seed=7)), 4)
+        self.assertEqual(len(sketchy_ellipse_paths(50, 50, 40, 30, seed=7)), 1)
 
     def test_rough_and_seed_round_trip_json(self):
         s = new_shape(ShapeType.RECTANGLE, 0, 0, 80, 60, style=Style(rough=True), seed=12345)

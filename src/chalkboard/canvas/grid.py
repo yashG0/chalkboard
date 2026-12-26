@@ -13,8 +13,11 @@ def draw_grid(
     width: float,
     height: float,
     dark: bool = False,
+    *,
+    background_style: str = 'grid',
+    show_origin_axes: bool = True,
 ) -> None:
-    """Render an adaptive background grid and subtle origin axes onto ``cr``."""
+    """Render background fill, optional grid/dots, and optional origin axes."""
     if width <= 0 or height <= 0:
         return
 
@@ -29,21 +32,28 @@ def draw_grid(
     minor_step, major_step = compute_grid_step(camera.zoom)
     left, top, right, bottom = camera.visible_world_rect(width, height)
 
-    # Minor grid lines
-    minor_color = (1.0, 1.0, 1.0, 0.045) if dark else (0.0, 0.0, 0.0, 0.05)
-    _draw_lines(cr, camera, left, top, right, bottom, width, height, minor_step, minor_color)
+    if background_style == 'grid':
+        # Minor grid lines
+        minor_color = (1.0, 1.0, 1.0, 0.045) if dark else (0.0, 0.0, 0.0, 0.05)
+        _draw_lines(cr, camera, left, top, right, bottom, width, height, minor_step, minor_color)
 
-    # Major grid lines
-    major_color = (1.0, 1.0, 1.0, 0.095) if dark else (0.0, 0.0, 0.0, 0.105)
-    _draw_lines(cr, camera, left, top, right, bottom, width, height, major_step, major_color)
+        # Major grid lines
+        major_color = (1.0, 1.0, 1.0, 0.095) if dark else (0.0, 0.0, 0.0, 0.105)
+        _draw_lines(cr, camera, left, top, right, bottom, width, height, major_step, major_color)
+    elif background_style == 'dots':
+        dot_color = (1.0, 1.0, 1.0, 0.16) if dark else (0.0, 0.0, 0.0, 0.18)
+        _draw_dots(cr, camera, left, top, right, bottom, minor_step, dot_color)
 
-    # Subtle world origin axes (x = 0, y = 0)
+    if not show_origin_axes:
+        return
+
+    # Subtle world origin axes (x = 0, y = 0) in neutral grey
     origin_x, origin_y = camera.world_to_screen(0.0, 0.0)
     cr.set_line_width(1.0)
     if dark:
-        cr.set_source_rgba(0.38, 0.63, 0.95, 0.35)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.22)
     else:
-        cr.set_source_rgba(0.21, 0.52, 0.89, 0.30)
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.22)
 
     if 0.0 <= origin_x <= width:
         sx = math.floor(origin_x) + 0.5
@@ -56,6 +66,34 @@ def draw_grid(
         cr.move_to(0.0, sy)
         cr.line_to(width, sy)
         cr.stroke()
+
+
+def _draw_dots(
+    cr,
+    camera: Camera,
+    left: float,
+    top: float,
+    right: float,
+    bottom: float,
+    step: float,
+    rgba: tuple[float, float, float, float],
+) -> None:
+    if step <= 0:
+        return
+    radius = 1.25
+    cr.set_source_rgba(*rgba)
+    start_x = math.floor(left / step) * step
+    start_y = math.floor(top / step) * step
+    y = start_y
+    while y <= bottom:
+        x = start_x
+        while x <= right:
+            sx, sy = camera.world_to_screen(x, y)
+            cr.new_sub_path()
+            cr.arc(sx, sy, radius, 0.0, 2.0 * math.pi)
+            x += step
+        y += step
+    cr.fill()
 
 
 def _draw_lines(

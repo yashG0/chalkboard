@@ -23,6 +23,8 @@ _UPDATABLE_FIELDS = frozenset({
     'is_highlighter',
     'text',
     'font_size',
+    'font_family',
+    'text_align',
     'start_arrow',
     'end_arrow',
     'start_binding',
