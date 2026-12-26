@@ -39,6 +39,9 @@ from ..core.rough import (
 from ..core.interaction import SHAPE_TEXT_PADDING, compute_shape_text_height, shape_text_font_size
 from ..core.shape import Shape, ShapeType
 from ..core.style import (
+    DEFAULT_DARK_STROKE_HEX,
+    DEFAULT_LIGHT_STROKE_HEXES,
+    FALLBACK_ACCENT_RGBA,
     FONT_FAMILY_TO_PANGO,
     StrokeStyle,
     effective_text_align,
@@ -47,12 +50,11 @@ from ..core.style import (
 )
 from .grid import draw_grid
 
-_DEFAULT_DARK_STROKE = (0.94, 0.94, 0.95, 1.0)
-_DEFAULT_LIGHT_HEX = {'#222222', '#222', '#1e1e1e', '#000000', '#000'}
-_SELECTION_COLOR = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
-_SELECTION_FILL = (0.208, 0.518, 0.894, 0.12)
-_BIND_PREVIEW_COLOR = (0.208, 0.518, 0.894, 0.85)
-_BEND_HANDLE_COLOR = (0.569, 0.255, 0.675, 1.0)  # Adwaita purple #9141ac
+_DEFAULT_DARK_STROKE = parse_hex_color(DEFAULT_DARK_STROKE_HEX) or (0.94, 0.94, 0.95, 1.0)
+_DEFAULT_LIGHT_HEX = DEFAULT_LIGHT_STROKE_HEXES
+_SELECTION_COLOR = FALLBACK_ACCENT_RGBA
+_SELECTION_FILL = (*FALLBACK_ACCENT_RGBA[:3], 0.12)
+_BIND_PREVIEW_COLOR = (*FALLBACK_ACCENT_RGBA[:3], 0.85)
 _SNAP_GUIDE_COLOR = (0.902, 0.224, 0.424, 0.90)  # Crisp rose/coral guide
 _LOCKED_COLOR = (0.60, 0.60, 0.62, 0.90)
 _HANDLE_SIZE_PX = 8.0
@@ -903,7 +905,7 @@ def draw_selection_overlay(
             cr.arc(bx, by, half * 1.25, 0.0, 2.0 * math.pi)
             cr.set_source_rgba(*handle_fill)
             cr.fill_preserve()
-            cr.set_source_rgba(*_BEND_HANDLE_COLOR)
+            cr.set_source_rgba(*sel_color)
             cr.set_line_width(line_w * 1.2)
             cr.stroke()
 

@@ -156,10 +156,40 @@ class ChalkboardApplication(Adw.Application):
                     color: var(--accent-color);
                     border-color: color-mix(in srgb, var(--accent-bg-color) 45%, transparent);
                 }
+                .chalkboard-inspector {
+                    padding: 0;
+                    border-radius: 14px;
+                }
+                .chalkboard-inspector-header {
+                    padding: 6px 8px 6px 10px;
+                    min-height: 36px;
+                }
+                .chalkboard-inspector-title {
+                    font-size: 12px;
+                    font-weight: 700;
+                    letter-spacing: 0.02em;
+                    color: color-mix(in srgb, var(--card-fg-color) 85%, transparent);
+                }
+                .chalkboard-inspector-toggle {
+                    min-width: 26px;
+                    min-height: 26px;
+                    padding: 0;
+                    border-radius: 8px;
+                }
+                .chalkboard-inspector-toggle:hover {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+                }
+                .chalkboard-inspector-sep {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+                    min-height: 1px;
+                }
                 .chalkboard-inspector .linked button:checked {
                     background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
                     color: var(--accent-color);
                     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, transparent);
+                }
+                .chalkboard-inspector button:disabled {
+                    opacity: 0.45;
                 }
                 """
             )

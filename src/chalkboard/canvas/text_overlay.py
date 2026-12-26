@@ -3,7 +3,12 @@
 
 from gi.repository import Gdk, GLib, Gtk
 
-from ..core.style import FONT_FAMILY_TO_CSS, normalize_font_family
+from ..core.style import (
+    DEFAULT_DARK_STROKE_HEX,
+    DEFAULT_STROKE,
+    FONT_FAMILY_TO_CSS,
+    normalize_font_family,
+)
 
 
 def _gtk_justification(align: str) -> Gtk.Justification:
@@ -134,7 +139,7 @@ class TextEditorOverlay:
     def _apply_css(self, *, font_px: float, font_family: str = 'sans', dark: bool) -> None:
         if self._css_provider is None:
             return
-        fg = '#f0f0f2' if dark else '#222222'
+        fg = DEFAULT_DARK_STROKE_HEX if dark else DEFAULT_STROKE
         css_family = FONT_FAMILY_TO_CSS.get(normalize_font_family(font_family), 'sans-serif')
         css = (
             f'textview.chalkboard-inline-editor, '

@@ -9,6 +9,7 @@ import cairo
 
 from ..canvas.renderer import draw_shape
 from ..core.document import Document
+from ..core.style import CANVAS_BG_DARK_RGB, CANVAS_BG_LIGHT_RGB
 from .json import DEFAULT_CORNER_RADIUS
 from .svg import DEFAULT_EXPORT_PADDING, compute_export_bounds
 
@@ -37,10 +38,7 @@ def export_png_surface(
     cr = cairo.Context(surface)
 
     if not transparent:
-        if dark:
-            cr.set_source_rgb(0.118, 0.118, 0.125)
-        else:
-            cr.set_source_rgb(0.980, 0.980, 0.984)
+        cr.set_source_rgb(*(CANVAS_BG_DARK_RGB if dark else CANVAS_BG_LIGHT_RGB))
         cr.paint()
 
     cr.scale(float(scale), float(scale))

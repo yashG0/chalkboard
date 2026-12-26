@@ -13,6 +13,12 @@ from ..core.geometry import arrow_control_point, arrow_midpoint, shape_center
 from ..core.interaction import SHAPE_TEXT_PADDING, shape_text_font_size
 from ..core.shape import Shape, ShapeType
 from ..core.style import (
+    CANVAS_BG_DARK_HEX,
+    CANVAS_BG_LIGHT_HEX,
+    DEFAULT_DARK_STROKE_HEX,
+    DEFAULT_LIGHT_STROKE_HEXES,
+    DEFAULT_NOTE_FILL_HEX,
+    DEFAULT_NOTE_TEXT_HEX,
     FONT_FAMILY_TO_CSS,
     StrokeStyle,
     effective_text_align,
@@ -69,10 +75,10 @@ def _svg_box_text(
     )
 
 DEFAULT_EXPORT_PADDING = 24.0
-_DEFAULT_LIGHT_BG = '#fafafa'
-_DEFAULT_DARK_BG = '#1e1e20'
-_DEFAULT_DARK_STROKE = '#f0f0f2'
-_DEFAULT_LIGHT_HEX = {'#222222', '#222', '#1e1e1e', '#000000', '#000'}
+_DEFAULT_LIGHT_BG = CANVAS_BG_LIGHT_HEX
+_DEFAULT_DARK_BG = CANVAS_BG_DARK_HEX
+_DEFAULT_DARK_STROKE = DEFAULT_DARK_STROKE_HEX
+_DEFAULT_LIGHT_HEX = DEFAULT_LIGHT_STROKE_HEXES
 
 
 def compute_export_bounds(
@@ -285,16 +291,19 @@ def _shape_to_svg(
     if shape.type == ShapeType.FRAME:
         title = escape(shape.text or 'Frame')
         frame_r = min(corner_radius * 1.25, w * 0.2, h * 0.2)
+        frame_fill = 'rgba(255,255,255,0.03)' if dark else 'rgba(0,0,0,0.03)'
+        frame_stroke = 'rgba(255,255,255,0.28)' if dark else 'rgba(0,0,0,0.28)'
+        frame_label_fill = '#d9d9e0' if dark else '#444444'
         return (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
             f' rx="{frame_r:.2f}" ry="{frame_r:.2f}"'
-            f' fill="rgba(0,0,0,0.03)" stroke="rgba(0,0,0,0.3)" stroke-width="1.5"{op_attr} />\n'
+            f' fill="{frame_fill}" stroke="{frame_stroke}" stroke-width="1.5"{op_attr} />\n'
             f'  <text x="{x1:.2f}" y="{y1 - 10.0:.2f}" font-family="sans-serif"'
-            f' font-weight="bold" font-size="11pt" fill="#444444"{op_attr}>{title}</text>'
+            f' font-weight="bold" font-size="11pt" fill="{frame_label_fill}"{op_attr}>{title}</text>'
         )
 
     if shape.type == ShapeType.NOTE:
-        note_fill = fill if fill != 'none' else '#fff3a0'
+        note_fill = fill if fill != 'none' else DEFAULT_NOTE_FILL_HEX
         note_r = min(corner_radius * 0.75, w * 0.15, h * 0.15)
         body = (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
@@ -302,7 +311,7 @@ def _shape_to_svg(
             f' fill={quoteattr(note_fill)} stroke="rgba(0,0,0,0.15)" stroke-width="1.0"{op_attr}{tf_attr} />'
         )
         if shape.text:
-            body += _svg_box_text(shape, x1, y1, w, h, '#242426', op_attr, tf_attr)
+            body += _svg_box_text(shape, x1, y1, w, h, DEFAULT_NOTE_TEXT_HEX, op_attr, tf_attr)
         return body
 
     if shape.type == ShapeType.RECTANGLE:

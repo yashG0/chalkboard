@@ -5,6 +5,7 @@ from gi.repository import Adw, Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
 from ..core.style import (
+    FALLBACK_ACCENT_RGBA,
     FILL_PALETTE,
     FONT_FAMILIES,
     STROKE_PALETTE,
@@ -22,7 +23,7 @@ from ..core.style import (
 
 STROKE_PRESETS = STROKE_PALETTE
 FILL_PRESETS = FILL_PALETTE
-_RING_COLOR = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
+_RING_COLOR = FALLBACK_ACCENT_RGBA
 
 
 class PropertiesInspector(Gtk.Box):
