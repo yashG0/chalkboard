@@ -10,6 +10,7 @@ from chalkboard.core.history import (
     ShapeTransform,
     StyleChangeCommand,
     TransformShapesCommand,
+    UpdateTextCommand,
 )
 from chalkboard.core.shape import ShapeType, new_shape
 from chalkboard.core.style import Style
@@ -128,6 +129,35 @@ class TestHistoryCommands(unittest.TestCase):
         self.assertEqual((cloned.x, cloned.y), (25, 15))
         cloned.style.fill = '#abcdef'
         self.assertEqual(orig.style.fill, '#123456')
+
+    def test_style_change_coalescing(self):
+        doc = Document()
+        history = History()
+        s = new_shape(ShapeType.RECTANGLE, 0, 0, 40, 20, style=Style(stroke_width=2.0), shape_id='s1')
+        doc.add_shape(s)
+
+        s0 = s.style.copy()
+        s1 = Style(stroke_width=4.0)
+        s2 = Style(stroke_width=8.0)
+        history.execute(StyleChangeCommand({'s1': s0}, {'s1': s1}, coalesce_key='stroke_width'), doc)
+        history.execute(StyleChangeCommand({'s1': s1}, {'s1': s2}, coalesce_key='stroke_width'), doc)
+        self.assertEqual(s.style.stroke_width, 8.0)
+        self.assertTrue(history.undo(doc))
+        self.assertEqual(s.style.stroke_width, 2.0)
+        self.assertFalse(history.can_undo)
+
+    def test_update_text_command_undo_redo(self):
+        doc = Document()
+        history = History()
+        t = new_shape(ShapeType.TEXT, 10, 10, 60, 24, text='Old', shape_id='t1')
+        doc.add_shape(t)
+
+        history.execute(UpdateTextCommand('t1', ('Old', 60, 24), ('Updated', 90, 24)), doc)
+        self.assertEqual((t.text, t.width), ('Updated', 90))
+        history.undo(doc)
+        self.assertEqual((t.text, t.width), ('Old', 60))
+        history.redo(doc)
+        self.assertEqual((t.text, t.width), ('Updated', 90))
 
 
 if __name__ == '__main__':

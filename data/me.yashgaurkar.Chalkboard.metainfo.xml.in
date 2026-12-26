@@ -28,6 +28,11 @@
   </branding>
 
   <releases>
+    <release version="0.9.1~rc.1" date="2026-12-26" type="development">
+      <description translate="no">
+        <p>Release candidate featuring infinite canvas, shapes, arrows with bindings, freehand drawing, inline text, undo/redo, JSON persistence, and SVG/PNG export.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-26">
       <description translate="no">
         <p>Initial project foundation and native GTK4/Libadwaita window.</p>

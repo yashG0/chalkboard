@@ -136,9 +136,12 @@ class StyleChangeCommand(Command):
         self,
         before: dict[str, Style],
         after: dict[str, Style],
+        *,
+        coalesce_key: str | None = None,
     ):
         self._before = {sid: style.copy() for sid, style in before.items()}
         self._after = {sid: style.copy() for sid, style in after.items()}
+        self.coalesce_key = coalesce_key
 
     def do(self, document: Document) -> None:
         for shape_id, style in self._after.items():
@@ -151,6 +154,40 @@ class StyleChangeCommand(Command):
             shape = document.get_shape(shape_id)
             if shape is not None:
                 shape.style = style.copy()
+
+    def coalesce(self, other: Command) -> bool:
+        if not isinstance(other, StyleChangeCommand):
+            return False
+        if self.coalesce_key is None or self.coalesce_key != other.coalesce_key:
+            return False
+        if set(self._before.keys()) != set(other._before.keys()):
+            return False
+        self._after = {sid: style.copy() for sid, style in other._after.items()}
+        return True
+
+
+class UpdateTextCommand(Command):
+    """Updates the text content and measured bounds of a text shape."""
+
+    def __init__(
+        self,
+        shape_id: str,
+        before: tuple[str, float, float],
+        after: tuple[str, float, float],
+    ):
+        self._shape_id = shape_id
+        self._before = before
+        self._after = after
+
+    def do(self, document: Document) -> None:
+        shape = document.get_shape(self._shape_id)
+        if shape is not None:
+            shape.text, shape.width, shape.height = self._after
+
+    def undo(self, document: Document) -> None:
+        shape = document.get_shape(self._shape_id)
+        if shape is not None:
+            shape.text, shape.width, shape.height = self._before
 
 
 class ReorderShapesCommand(Command):

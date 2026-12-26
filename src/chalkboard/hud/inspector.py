@@ -134,7 +134,7 @@ class PropertiesInspector(Gtk.Box):
         btn.connect('clicked', self._on_color_clicked, color, is_fill)
         return btn
 
-    def _apply_style_change(self, **changes) -> None:
+    def _apply_style_change(self, *, coalesce_key: str | None = None, **changes) -> None:
         if self._syncing:
             return
         for key, value in changes.items():
@@ -151,7 +151,8 @@ class PropertiesInspector(Gtk.Box):
                 setattr(updated, key, value)
             after[s.id] = updated
         if any(before[sid] != after[sid] for sid in before):
-            self._canvas.history.execute(StyleChangeCommand(before, after), self._canvas.document)
+            cmd = StyleChangeCommand(before, after, coalesce_key=coalesce_key)
+            self._canvas.history.execute(cmd, self._canvas.document)
             self._canvas.emit('history-changed')
             self._canvas.queue_draw()
 
@@ -162,10 +163,10 @@ class PropertiesInspector(Gtk.Box):
             self._apply_style_change(stroke=color)
 
     def _on_width_changed(self, scale: Gtk.Scale) -> None:
-        self._apply_style_change(stroke_width=scale.get_value())
+        self._apply_style_change(coalesce_key='stroke_width', stroke_width=scale.get_value())
 
     def _on_opacity_changed(self, scale: Gtk.Scale) -> None:
-        self._apply_style_change(opacity=scale.get_value())
+        self._apply_style_change(coalesce_key='opacity', opacity=scale.get_value())
 
     def _on_stroke_style_toggled(self, btn: Gtk.ToggleButton, st: StrokeStyle) -> None:
         if btn.get_active():

@@ -279,18 +279,18 @@ A polished native GNOME application with consistent UI behaviour.
 
 ### Tasks
 
-- [ ] Review all implemented features.
-- [ ] Run the complete test suite.
-- [ ] Fix release-blocking bugs.
+- [x] Review all implemented features.
+- [x] Run the complete test suite.
+- [x] Fix release-blocking bugs.
 - [ ] Build the Flatpak package.
 - [ ] Test Flatpak installation.
-- [ ] Verify file access and portal integration.
-- [ ] Test clean installation.
-- [ ] Update README.
-- [ ] Write user documentation.
+- [x] Verify file access and portal integration.
+- [x] Test clean installation.
+- [x] Update README.
+- [x] Write user documentation.
 - [ ] Prepare screenshots.
-- [ ] Document known limitations.
-- [ ] Prepare release notes.
+- [x] Document known limitations.
+- [x] Prepare release notes.
 
 ### Expected result
 

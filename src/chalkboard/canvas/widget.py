@@ -22,6 +22,7 @@ from ..core.history import (
     ReorderShapesCommand,
     ShapeTransform,
     TransformShapesCommand,
+    UpdateTextCommand,
 )
 from ..core.hit_test import (
     ROTATE_HANDLE,
@@ -195,28 +196,34 @@ class ChalkboardCanvas(Gtk.Widget):
         world_x: float,
         world_y: float,
         text: str,
-    ) -> None:
-        """Create or update a text shape from inline editor input."""
+    ) -> bool:
+        """Create or update a text shape from inline editor input.
+
+        Returns ``True`` if the document was modified.
+        """
         text = text.strip()
         if shape_id:
             existing = self.document.get_shape(shape_id)
             if existing is None:
-                return
+                return False
             if not text:
                 self.history.execute(DeleteShapesCommand(self.document, [shape_id]), self.document)
                 self.selected_ids.discard(shape_id)
                 self._notify_history_changed()
                 self._notify_selection_changed()
-                return
+                return True
+            if text == existing.text:
+                return False
             w, h = estimate_text_size(text, existing.font_size)
-            existing.text = text
-            existing.width = w
-            existing.height = h
+            before = (existing.text, existing.width, existing.height)
+            after = (text, w, h)
+            self.history.execute(UpdateTextCommand(shape_id, before, after), self.document)
+            self._notify_history_changed()
             self.queue_draw()
-            return
+            return True
 
         if not text:
-            return
+            return False
         font_size = 18.0
         w, h = estimate_text_size(text, font_size)
         shape = new_shape(
@@ -233,6 +240,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self.selected_ids = {shape.id}
         self._notify_history_changed()
         self._notify_selection_changed()
+        return True
 
     def _reorder_selected(self, mode: str) -> None:
         if not self.selected_ids:
@@ -677,32 +685,32 @@ class ChalkboardCanvas(Gtk.Widget):
             if keyval in (Gdk.KEY_0, Gdk.KEY_KP_0):
                 self.reset_view()
                 return True
-            if keyval == Gdk.KEY_z:
+            if keyval in (Gdk.KEY_z, Gdk.KEY_Z):
                 self.redo() if shift else self.undo()
                 return True
-            if keyval == Gdk.KEY_y:
+            if keyval in (Gdk.KEY_y, Gdk.KEY_Y):
                 self.redo()
                 return True
-            if keyval == Gdk.KEY_a:
+            if keyval in (Gdk.KEY_a, Gdk.KEY_A):
                 self.select_all()
                 return True
-            if keyval == Gdk.KEY_c:
+            if keyval in (Gdk.KEY_c, Gdk.KEY_C):
                 self.copy_selected()
                 return True
-            if keyval == Gdk.KEY_x:
+            if keyval in (Gdk.KEY_x, Gdk.KEY_X):
                 self.cut_selected()
                 return True
-            if keyval == Gdk.KEY_v:
+            if keyval in (Gdk.KEY_v, Gdk.KEY_V):
                 self.paste_clipboard()
                 return True
-            if keyval == Gdk.KEY_d:
+            if keyval in (Gdk.KEY_d, Gdk.KEY_D):
                 self.duplicate_selected()
                 return True
-            if keyval == Gdk.KEY_bracketright:
-                self._reorder_selected('front' if shift else 'forward')
+            if keyval in (Gdk.KEY_bracketright, Gdk.KEY_braceright):
+                self._reorder_selected('front' if (shift or keyval == Gdk.KEY_braceright) else 'forward')
                 return True
-            if keyval == Gdk.KEY_bracketleft:
-                self._reorder_selected('back' if shift else 'backward')
+            if keyval in (Gdk.KEY_bracketleft, Gdk.KEY_braceleft):
+                self._reorder_selected('back' if (shift or keyval == Gdk.KEY_braceleft) else 'backward')
                 return True
             return False
 

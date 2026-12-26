@@ -200,8 +200,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 initial = shape.text
 
         def _commit(text: str) -> None:
-            self.canvas.commit_text(shape_id, wx, wy, text)
-            self._set_dirty(True)
+            if self.canvas.commit_text(shape_id, wx, wy, text):
+                self._set_dirty(True)
             self.canvas.grab_focus()
 
         self._text_editor.open(sx, sy, initial, _commit)

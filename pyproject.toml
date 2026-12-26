@@ -1,6 +1,6 @@
 [project]
 name = "chalkboard"
-version = "0.9.0"
+version = "0.9.1-rc.1"
 description = "A native infinite whiteboard for GNOME"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }

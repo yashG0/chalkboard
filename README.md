@@ -1,50 +1,68 @@
 # Chalkboard
 
-A native infinite whiteboard for GNOME, built with Python, GTK4, and Libadwaita.
+A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.
 
-## Development
+## Features
 
-### Prerequisites
+- **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), floating zoom bar, and adaptive background grid.
+- **Drawing Tools:** Select (`V`), Rectangle (`R`), Ellipse (`O`), Diamond (`D`), Line (`L`), Arrow (`A`), Freehand Pen (`P`) with RDP simplification and smooth curves, Text (`T`) with inline editing & Pango rendering, and Eraser (`X`).
+- **Selection & Manipulation:** Click/Shift+click, marquee selection, move, 8-handle resize, rotation handle, keyboard nudging (Arrow / `Shift`+Arrow), and shape-to-shape arrow bindings.
+- **History & Clipboard:** Full undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`) with coalesced nudging and slider drags, copy/cut/paste/duplicate (`Ctrl+C/X/V/D`), and layer ordering (`Ctrl+]`/`Ctrl+[`, `Ctrl+Shift+]`/`Ctrl+Shift+[`).
+- **Styling:** Toggleable Style Inspector with stroke/fill swatches, stroke width, solid/dashed/dotted patterns, opacity, and layer order controls.
+- **Documents & Recovery:** Versioned JSON format (`.chalkboard.json`), atomic saves, New/Open/Save/Save As (`Ctrl+N/O/S/Shift+S`), dirty-state prompts, and 30-second automatic crash recovery.
+- **Export:** Standalone SVG and PNG (`1×`/`2×`/`3×`) export with optional transparent background, plus **Copy as PNG** to clipboard (`Ctrl+E` for export dialog).
+- **GNOME Integration:** Light/Dark/System theme switcher, toast notifications, keyboard shortcuts dialog (`Ctrl+?`), native `Gtk.FileDialog` portals, and Flatpak packaging.
 
-- Python 3.11+
-- Meson >= 1.0.0 and Ninja
-- GTK4 and Libadwaita (`python-gobject`, `gtk4`, `libadwaita`)
-- Cairo and Pango
+## Keyboard Shortcuts
 
-### Build and Run
+| Action | Shortcut |
+|---|---|
+| Select / Rect / Ellipse / Diamond / Line | `V` / `R` / `O` / `D` / `L` |
+| Arrow / Freehand Pen / Text / Eraser | `A` / `P` / `T` / `X` |
+| Pan canvas | Middle-drag or `Space`+drag |
+| Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Copy / Cut / Paste / Duplicate | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+D` |
+| Select All / Delete | `Ctrl+A` / `Delete` |
+| Nudge / Large Nudge | Arrow keys / `Shift`+Arrow |
+| Bring Forward / Front | `Ctrl+]` / `Ctrl+Shift+]` |
+| Send Backward / Back | `Ctrl+[` / `Ctrl+Shift+[` |
+| New / Open / Save / Save As | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` |
+| Export Dialog | `Ctrl+E` |
+| Shortcuts Dialog / Quit | `Ctrl+?` / `Ctrl+Q` |
+
+## Build & Run
+
+### Meson (local prefix)
 
 ```bash
-# Configure (first time only)
 meson setup builddir --prefix="$PWD/builddir/_install"
-
-# Compile and install
 meson compile -C builddir && meson install -C builddir
-
-# Run
 ./builddir/_install/bin/chalkboard
 ```
 
-### Run Tests
+### Flatpak
+
+```bash
+flatpak-builder --user --install --force-clean flatpak-build me.yashgaurkar.Chalkboard.json
+flatpak run me.yashgaurkar.Chalkboard
+```
+
+### Tests
 
 ```bash
 meson test -C builddir --print-errorlogs
-```
-
-Or run the core unit tests directly without Meson:
-
-```bash
+# or directly:
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-### Project Layout
+## Known Limitations
 
-- `src/chalkboard/core/` — GTK-independent core logic (camera, shapes, document, history, geometry)
-- `src/chalkboard/canvas/` — GTK4 canvas widget, rendering, grid, input, and tools
-- `src/chalkboard/hud/` — Toolbar, inspector, zoom bar, and dialogs
-- `src/chalkboard/io/` — JSON persistence and SVG/PNG export
-- `tests/` — Automated unit tests
-
-See [roadmap.md](roadmap.md) and [sketchboard-plan.md](sketchboard-plan.md) for details.
+- Single-line inline text editor (`Gtk.Entry`); multi-line editing and custom font families are post-1.0 candidates.
+- Arrow bindings attach to shape centers rather than perimeter anchors.
+- Clipboard copy/paste of shapes is currently in-app only; **Copy as PNG** uses the system clipboard.
+- Spatial indexing is not yet enabled; very large boards (thousands of shapes) have not been benchmarked.
+- Automated screenshots and Flathub submission metadata are pending final `v1.0.0` preparation.
 
 ## License
 
