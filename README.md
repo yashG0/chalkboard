@@ -16,11 +16,11 @@
 
 | Dark Theme | Light Theme |
 |---|---|
-| ![Chalkboard dark theme with grid and labeled arrow](data/screenshots/canvas-dark.png) | ![Chalkboard light theme with grid and labeled arrow](data/screenshots/canvas-light.png) |
+| ![Chalkboard v2.3.0 dark theme with rounded shapes, frame, and icon dock](data/screenshots/canvas-dark.png) | ![Chalkboard v2.3.0 light theme with rounded shapes, frame, and icon dock](data/screenshots/canvas-light.png) |
 
-| Style Inspector (Solid Background) | About Chalkboard 2.0.0 |
+| Style Inspector | About Chalkboard 2.3.0 |
 |---|---|
-| ![Chalkboard floating Style Inspector on solid dark background](data/screenshots/inspector-dark.png) | ![About Chalkboard 2.0.0 dialog](data/screenshots/about-dark.png) |
+| ![Chalkboard repositionable and collapsible Style Inspector](data/screenshots/inspector-light.png) | ![About Chalkboard 2.3.0 dialog](data/screenshots/about-light.png) |
 
 ## Features
 
