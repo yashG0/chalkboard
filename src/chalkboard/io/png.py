@@ -19,6 +19,7 @@ def export_png_surface(
     transparent: bool = False,
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
+    assets: dict[str, bytes] | None = None,
 ) -> cairo.ImageSurface:
     """Render ``document`` onto a Cairo ARGB32 image surface at ``scale``."""
     if scale < 1:
@@ -44,7 +45,7 @@ def export_png_surface(
     cr.translate(-min_x, -min_y)
 
     for shape in document.shapes:
-        draw_shape(cr, shape, dark=dark)
+        draw_shape(cr, shape, dark=dark, assets=assets)
 
     surface.flush()
     return surface
@@ -57,6 +58,7 @@ def export_png_bytes(
     transparent: bool = False,
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
+    assets: dict[str, bytes] | None = None,
 ) -> bytes:
     """Render ``document`` to PNG bytes."""
     surface = export_png_surface(
@@ -65,6 +67,7 @@ def export_png_bytes(
         transparent=transparent,
         dark=dark,
         padding=padding,
+        assets=assets,
     )
     buf = io.BytesIO()
     surface.write_to_png(buf)

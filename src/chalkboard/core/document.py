@@ -29,6 +29,7 @@ _UPDATABLE_FIELDS = frozenset({
     'end_binding',
     'group_id',
     'locked',
+    'asset_id',
 })
 
 

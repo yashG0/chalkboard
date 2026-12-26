@@ -77,6 +77,7 @@ install_data(chalkboard_hud_sources, install_dir: moduledir / 'hud')
 
 chalkboard_io_sources = [
   'chalkboard/io/__init__.py',
+  'chalkboard/io/container.py',
   'chalkboard/io/json.py',
   'chalkboard/io/png.py',
   'chalkboard/io/svg.py',

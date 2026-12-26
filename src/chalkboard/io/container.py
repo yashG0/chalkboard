@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""GTK-independent ZIP container format (``.chalk``) with content-addressed assets."""
+
+import hashlib
+import os
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
+
+from ..core.camera import Camera
+from ..core.document import Document
+from .json import (
+    DocumentError,
+    dumps_document,
+    load_document,
+    loads_document,
+)
+
+CHALK_EXTENSION = '.chalk'
+DOCUMENT_MEMBER = 'document.json'
+ASSETS_DIR = 'assets'
+MAX_ASSET_BYTES = 25 * 1024 * 1024      # 25 MiB per asset
+MAX_ARCHIVE_BYTES = 100 * 1024 * 1024   # 100 MiB total uncompressed
+
+
+def asset_hash(data: bytes) -> str:
+    """Return the SHA-256 hex digest identifying ``data``."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def is_safe_zip_member(name: str) -> bool:
+    """Return False for absolute paths, parent traversal, or backslash paths."""
+    if not name or '\\' in name or name.startswith('/'):
+        return False
+    parts = PurePosixPath(name).parts
+    if any(part in ('..', '') for part in parts):
+        return False
+    return True
+
+
+def save_chalk(
+    path: str | Path,
+    document: Document,
+    camera: Camera | None = None,
+    assets: dict[str, bytes] | None = None,
+) -> None:
+    """Atomically write ``document`` and referenced ``assets`` as a ``.chalk`` ZIP."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    used_asset_ids = {s.asset_id for s in document.shapes if s.asset_id}
+    asset_map = assets or {}
+
+    fd, tmp_name = tempfile.mkstemp(prefix='.chalkboard-', suffix='.tmp', dir=target.parent)
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp_name, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(DOCUMENT_MEMBER, dumps_document(document, camera) + '\n')
+            for aid in sorted(used_asset_ids):
+                raw = asset_map.get(aid)
+                if raw is None:
+                    continue
+                if len(raw) > MAX_ASSET_BYTES:
+                    raise DocumentError(f'Asset {aid} exceeds maximum size limit.')
+                zf.writestr(f'{ASSETS_DIR}/{aid}', raw, compress_type=zipfile.ZIP_STORED)
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def load_chalk(path: str | Path) -> tuple[Document, Camera, dict[str, bytes]]:
+    """Read and validate a ``.chalk`` ZIP archive."""
+    target = Path(path)
+    try:
+        with zipfile.ZipFile(target, 'r') as zf:
+            infos = zf.infolist()
+            total_uncompressed = 0
+            for info in infos:
+                if not is_safe_zip_member(info.filename):
+                    raise DocumentError(f'Unsafe archive path rejected: {info.filename!r}')
+                if info.file_size > MAX_ASSET_BYTES:
+                    raise DocumentError(f'Archive member exceeds size limit: {info.filename!r}')
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_ARCHIVE_BYTES:
+                    raise DocumentError('Archive exceeds maximum uncompressed size limit.')
+
+            try:
+                doc_bytes = zf.read(DOCUMENT_MEMBER)
+            except KeyError as exc:
+                raise DocumentError(f'Missing {DOCUMENT_MEMBER} in archive.') from exc
+
+            doc, camera = loads_document(doc_bytes.decode('utf-8'))
+            assets: dict[str, bytes] = {}
+            prefix = f'{ASSETS_DIR}/'
+            for info in infos:
+                if info.filename.startswith(prefix) and not info.is_dir():
+                    aid = info.filename[len(prefix):]
+                    if aid and '/' not in aid:
+                        assets[aid] = zf.read(info.filename)
+            return doc, camera, assets
+    except zipfile.BadZipFile as exc:
+        raise DocumentError(f'Invalid .chalk archive: {exc}') from exc
+    except OSError as exc:
+        raise DocumentError(f'Could not read archive: {exc}') from exc
+
+
+def load_board(path: str | Path) -> tuple[Document, Camera, dict[str, bytes]]:
+    """Open either a ``.chalk`` ZIP archive or a legacy ``.json`` board file."""
+    target = Path(path)
+    if target.suffix.lower() == CHALK_EXTENSION or zipfile.is_zipfile(target):
+        return load_chalk(target)
+    doc, camera = load_document(target)
+    return doc, camera, {}

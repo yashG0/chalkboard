@@ -29,6 +29,7 @@ class ShapeType(StrEnum):
     TEXT = 'text'
     FRAME = 'frame'
     NOTE = 'note'
+    IMAGE = 'image'
 
 
 @dataclass
@@ -65,6 +66,7 @@ class Shape:
     end_binding: str | None = None
     group_id: str | None = None
     locked: bool = False
+    asset_id: str | None = None
 
     def normalized_bounds(self) -> tuple[float, float, float, float]:
         """Return axis-aligned ``(min_x, min_y, max_x, max_y)``."""
@@ -153,6 +155,7 @@ class Shape:
             end_binding=self.end_binding if not new_id else None,
             group_id=None if new_id else self.group_id,
             locked=False if new_id else self.locked,
+            asset_id=self.asset_id,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -191,6 +194,8 @@ class Shape:
             data['group_id'] = self.group_id
         if self.locked:
             data['locked'] = True
+        if self.asset_id is not None:
+            data['asset_id'] = self.asset_id
         return data
 
     @classmethod
@@ -226,6 +231,7 @@ class Shape:
             end_binding=raw.get('end_binding'),
             group_id=raw.get('group_id'),
             locked=bool(raw.get('locked', False)),
+            asset_id=raw.get('asset_id'),
         )
 
 

@@ -23,7 +23,7 @@ class ChalkboardApplication(Adw.Application):
     def __init__(self, version: str = APP_VERSION, pkgdatadir: str | None = None):
         super().__init__(
             application_id=APP_ID,
-            flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
+            flags=Gio.ApplicationFlags.HANDLES_OPEN,
             resource_base_path=RESOURCE_BASE_PATH,
         )
         self._version = version
@@ -56,6 +56,15 @@ class ChalkboardApplication(Adw.Application):
         if not win:
             win = ChalkboardWindow(application=self)
         win.present()
+
+    def do_open(self, files, n_files, _hint):
+        """Open a board file passed from Files or the command line."""
+        self.do_activate()
+        win = self.props.active_window
+        if win is not None and n_files > 0:
+            path = files[0].get_path()
+            if path:
+                win.open_path(path)
 
     def on_about_action(self, *args):
         """Callback for the app.about action."""

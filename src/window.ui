@@ -178,6 +178,14 @@
         <attribute name="label" translatable="yes">Copy as _PNG</attribute>
         <attribute name="action">win.copy-png</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">Copy Selection as P_NG</attribute>
+        <attribute name="action">win.copy-selection-png</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Copy Selection as _SVG</attribute>
+        <attribute name="action">win.copy-selection-svg</attribute>
+      </item>
     </section>
     <section>
       <submenu>

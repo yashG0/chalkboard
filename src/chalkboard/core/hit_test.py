@@ -68,7 +68,7 @@ def point_in_shape(
     x1, y1, x2, y2 = shape.normalized_bounds()
     filled = _has_fill(shape)
 
-    if shape.type in (ShapeType.TEXT, ShapeType.NOTE):
+    if shape.type in (ShapeType.TEXT, ShapeType.NOTE, ShapeType.IMAGE):
         return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
 
     if shape.type == ShapeType.FRAME:

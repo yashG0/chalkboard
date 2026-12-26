@@ -59,12 +59,12 @@ Native feel is hard to retrofit.
 
 ## Phase 15 — GNOME Integration (v1.5.0)
 
-- [ ] Paste and drag in images and text.
-- [ ] Copy a selection as PNG and SVG.
-- [ ] File portals, recent files, open from Files.
-- [ ] Follow system theme.
-- [ ] Keyboard-only navigation and labelled controls.
-- [ ] Migrate to a ZIP format for images; keep opening old files.
+- [x] Paste and drag in images and text.
+- [x] Copy a selection as PNG and SVG.
+- [x] File portals, recent files, open from Files.
+- [x] Follow system theme.
+- [x] Keyboard-only navigation and labelled controls.
+- [x] Migrate to a ZIP format for images; keep opening old files.
 
 ## Phase 16 — Visual Style (v1.6.0)
 

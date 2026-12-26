@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """GTK-independent SVG document exporter."""
 
+import base64
 import math
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
@@ -89,7 +90,12 @@ def _arrowhead_svg(
     )
 
 
-def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
+def _shape_to_svg(
+    shape: Shape,
+    *,
+    dark: bool = False,
+    assets: dict[str, bytes] | None = None,
+) -> str:
     stroke = _stroke_color(shape.style.stroke, dark)
     fill = _fill_color(shape.style.fill)
     sw = shape.style.stroke_width
@@ -177,6 +183,19 @@ def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
         f'{dash_attr}{op_attr}{tf_attr}'
     )
 
+    if shape.type == ShapeType.IMAGE:
+        raw = assets.get(shape.asset_id) if (assets and shape.asset_id) else None
+        if raw:
+            b64 = base64.b64encode(raw).decode('ascii')
+            return (
+                f'  <image x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+                f' href="data:image/png;base64,{b64}"{op_attr}{tf_attr} />'
+            )
+        return (
+            f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' fill="#88888822" stroke="#888888" stroke-width="1.5"{op_attr}{tf_attr} />'
+        )
+
     if shape.type == ShapeType.FRAME:
         title = escape(shape.text or 'Frame')
         return (
@@ -239,6 +258,7 @@ def export_svg_string(
     transparent: bool = False,
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
+    assets: dict[str, bytes] | None = None,
 ) -> str:
     """Render ``document`` as a standalone SVG XML string."""
     min_x, min_y, max_x, max_y = compute_export_bounds(document.shapes, padding=padding)
@@ -261,7 +281,7 @@ def export_svg_string(
         )
 
     for shape in document.shapes:
-        svg_shape = _shape_to_svg(shape, dark=dark)
+        svg_shape = _shape_to_svg(shape, dark=dark, assets=assets)
         if svg_shape:
             lines.append(svg_shape)
 

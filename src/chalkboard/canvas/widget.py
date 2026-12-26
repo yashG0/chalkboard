@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Custom GTK4 infinite canvas widget with fluid tldraw-style interaction."""
 
+import io
 import math
 import time
 
-from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gtk
+import cairo
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gtk
 
 from ..core.camera import Camera
 from ..core.changes import CreateShape, DeleteShape
@@ -51,6 +53,7 @@ from ..core.snapping import (
     compute_distribution_transforms,
     compute_snap,
 )
+from ..io.container import MAX_ASSET_BYTES, asset_hash
 from ..core.style import Style
 from .renderer import ShapeRenderCache, render_scene
 from .tools import Tool
@@ -102,6 +105,7 @@ class ChalkboardCanvas(Gtk.Widget):
         'selection-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'history-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'text-edit-requested': (GObject.SignalFlags.RUN_FIRST, None, (str, float, float)),
+        'file-open-requested': (GObject.SignalFlags.RUN_FIRST, None, (str,)),
     }
 
     def __init__(
@@ -118,6 +122,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self.tool_locked: bool = False
         self.active_style: Style = Style()
         self.selected_ids: set[str] = set()
+        self.assets: dict[str, bytes] = {}
         self._clipboard: list[Shape] = []
         self._paste_count = 0
         self._render_cache = ShapeRenderCache()
@@ -173,6 +178,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self.set_vexpand(True)
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_cursor_from_name(self._default_cursor())
+        self.update_property([Gtk.AccessibleProperty.LABEL], ['Whiteboard Canvas'])
 
         self._setup_controllers()
 
@@ -212,6 +218,14 @@ class ChalkboardCanvas(Gtk.Widget):
         key_controller.connect('key-pressed', self._on_key_pressed)
         key_controller.connect('key-released', self._on_key_released)
         self.add_controller(key_controller)
+
+        drop_file = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
+        drop_file.connect('drop', self._on_drop_file)
+        self.add_controller(drop_file)
+
+        drop_text = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.COPY)
+        drop_text.connect('drop', self._on_drop_text)
+        self.add_controller(drop_text)
 
     def _default_cursor(self) -> str:
         if self.active_tool == Tool.TEXT:
@@ -601,16 +615,105 @@ class ChalkboardCanvas(Gtk.Widget):
         self.copy_selected()
         self.delete_selected()
 
-    def paste_clipboard(self) -> None:
-        if not self._clipboard:
-            return
-        self._paste_count += 1
-        offset = PASTE_OFFSET * self._paste_count
-        pasted = [s.clone(dx=offset, dy=offset, new_id=True) for s in self._clipboard]
-        self.history.execute(AddShapesCommand(pasted), self.document)
-        self.selected_ids = {s.id for s in pasted}
+    def add_image_bytes(
+        self,
+        raw_bytes: bytes,
+        *,
+        world_x: float | None = None,
+        world_y: float | None = None,
+        max_width: float = 520.0,
+    ) -> bool:
+        """Add PNG image bytes as a content-addressed ``IMAGE`` shape."""
+        if not raw_bytes or len(raw_bytes) > MAX_ASSET_BYTES:
+            return False
+        try:
+            surf = cairo.ImageSurface.create_from_png(io.BytesIO(raw_bytes))
+            iw, ih = float(surf.get_width()), float(surf.get_height())
+        except Exception:
+            return False
+        if iw <= 0 or ih <= 0:
+            return False
+
+        scale = min(1.0, max_width / iw)
+        w, h = iw * scale, ih * scale
+        if world_x is None or world_y is None:
+            cx, cy = self.camera.screen_to_world(self.get_width() / 2.0, self.get_height() / 2.0)
+            world_x = cx - w / 2.0
+            world_y = cy - h / 2.0
+
+        aid = asset_hash(raw_bytes)
+        self.assets[aid] = raw_bytes
+        shape = new_shape(ShapeType.IMAGE, world_x, world_y, w, h, asset_id=aid)
+        self.history.execute(AddShapesCommand([shape]), self.document)
+        self.selected_ids = {shape.id}
         self._notify_history_changed()
         self._notify_selection_changed()
+        return True
+
+    def _on_drop_file(self, _target, value, x: float, y: float) -> bool:
+        if not isinstance(value, Gio.File):
+            return False
+        path = value.get_path()
+        if not path:
+            return False
+        lower = path.lower()
+        if lower.endswith('.chalk') or lower.endswith('.json'):
+            self.emit('file-open-requested', path)
+            return True
+        if lower.endswith('.png'):
+            try:
+                with open(path, 'rb') as fh:
+                    data = fh.read()
+            except OSError:
+                return False
+            wx, wy = self.camera.screen_to_world(x, y)
+            return self.add_image_bytes(data, world_x=wx, world_y=wy)
+        return False
+
+    def _on_drop_text(self, _target, value, x: float, y: float) -> bool:
+        if not isinstance(value, str) or not value.strip():
+            return False
+        wx, wy = self.camera.screen_to_world(x, y)
+        return self.commit_text('', wx, wy, value.strip())
+
+    def paste_clipboard(self) -> None:
+        if self._clipboard:
+            self._paste_count += 1
+            offset = PASTE_OFFSET * self._paste_count
+            pasted = [s.clone(dx=offset, dy=offset, new_id=True) for s in self._clipboard]
+            self.history.execute(AddShapesCommand(pasted), self.document)
+            self.selected_ids = {s.id for s in pasted}
+            self._notify_history_changed()
+            self._notify_selection_changed()
+            return
+
+        display = self.get_display()
+        if display is None:
+            return
+        clipboard = display.get_clipboard()
+        formats = clipboard.get_formats()
+        if formats.contain_gtype(Gdk.Texture):
+            def _on_texture(cb, result):
+                try:
+                    tex = cb.read_texture_finish(result)
+                except GLib.Error:
+                    return
+                if tex is not None:
+                    png_bytes = tex.save_to_png_bytes().get_data()
+                    self.add_image_bytes(png_bytes)
+
+            clipboard.read_texture_async(None, _on_texture)
+        elif formats.contain_gtype(GObject.TYPE_STRING):
+            def _on_text(cb, result):
+                try:
+                    text = cb.read_text_finish(result)
+                except GLib.Error:
+                    return
+                if text and text.strip():
+                    cx, cy = self.camera.screen_to_world(self.get_width() / 2.0, self.get_height() / 2.0)
+                    self.commit_text('', cx, cy, text.strip())
+
+            clipboard.read_text_async(None, _on_text)
 
     def duplicate_selected(self) -> None:
         selected = self._selected_shapes()
@@ -1327,4 +1430,5 @@ class ChalkboardCanvas(Gtk.Widget):
             binding_preview_id=self._binding_preview_id,
             eraser_trail=self._eraser_trail or None,
             snap_guides=self._snap_guides or None,
+            assets=self.assets or None,
         )

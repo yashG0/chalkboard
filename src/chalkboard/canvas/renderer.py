@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cairo + Pango scene renderer for shapes, selection overlays, and grid."""
 
+import io
 import math
 
 import cairo
@@ -239,12 +240,35 @@ def _draw_arrow_label(
         PangoCairo.show_layout(cr, layout)
 
 
+_IMAGE_SURFACE_CACHE: dict[str, cairo.ImageSurface] = {}
+
+
+def _get_image_surface(asset_id: str | None, assets: dict[str, bytes] | None) -> cairo.ImageSurface | None:
+    if not asset_id or not assets:
+        return None
+    cached = _IMAGE_SURFACE_CACHE.get(asset_id)
+    if cached is not None:
+        return cached
+    raw = assets.get(asset_id)
+    if not raw:
+        return None
+    try:
+        surf = cairo.ImageSurface.create_from_png(io.BytesIO(raw))
+    except Exception:
+        return None
+    if len(_IMAGE_SURFACE_CACHE) > 256:
+        _IMAGE_SURFACE_CACHE.clear()
+    _IMAGE_SURFACE_CACHE[asset_id] = surf
+    return surf
+
+
 def draw_shape(
     cr: cairo.Context,
     shape: Shape,
     *,
     dark: bool = False,
     alpha_multiplier: float = 1.0,
+    assets: dict[str, bytes] | None = None,
 ) -> None:
     """Draw a single shape in world coordinates onto ``cr``."""
     opacity = shape.style.opacity * alpha_multiplier
@@ -307,6 +331,26 @@ def draw_shape(
     w = max_x - min_x
     h = max_y - min_y
     if w <= 0.0 and h <= 0.0:
+        cr.restore()
+        return
+
+    if shape.type == ShapeType.IMAGE:
+        surf = _get_image_surface(shape.asset_id, assets)
+        if surf is not None and surf.get_width() > 0 and surf.get_height() > 0:
+            cr.save()
+            cr.translate(min_x, min_y)
+            cr.scale(w / surf.get_width(), h / surf.get_height())
+            cr.set_source_surface(surf, 0.0, 0.0)
+            cr.paint_with_alpha(opacity)
+            cr.restore()
+        else:
+            cr.new_path()
+            cr.rectangle(min_x, min_y, w, h)
+            cr.set_source_rgba(0.5, 0.5, 0.5, 0.15 * opacity)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.5, 0.5, 0.5, 0.5 * opacity)
+            cr.set_line_width(1.5)
+            cr.stroke()
         cr.restore()
         return
 
@@ -568,7 +612,14 @@ class ShapeRenderCache:
             shape.end_arrow,
         )
 
-    def draw_cached(self, cr: cairo.Context, shape: Shape, *, dark: bool = False) -> None:
+    def draw_cached(
+        self,
+        cr: cairo.Context,
+        shape: Shape,
+        *,
+        dark: bool = False,
+        assets: dict[str, bytes] | None = None,
+    ) -> None:
         key = self._key(shape, dark)
         entry = self._entries.get(shape.id)
         if entry is None or entry[0] != key:
@@ -578,7 +629,7 @@ class ShapeRenderCache:
             extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
             surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
             rec_cr = cairo.Context(surface)
-            draw_shape(rec_cr, shape, dark=dark)
+            draw_shape(rec_cr, shape, dark=dark, assets=assets)
             if len(self._entries) >= self._max_entries:
                 self._entries.clear()
             entry = (key, surface)
@@ -658,6 +709,7 @@ def render_scene(
     binding_preview_id: str | None = None,
     eraser_trail: list[tuple[float, float]] | None = None,
     snap_guides: list | None = None,
+    assets: dict[str, bytes] | None = None,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(cr, camera, width, height, dark=dark)
@@ -672,16 +724,16 @@ def render_scene(
     for shape in shapes:
         if shape.type == ShapeType.FRAME and shape.intersects_rect(visible):
             if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark)
+                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
             else:
-                draw_shape(cr, shape, dark=dark)
+                draw_shape(cr, shape, dark=dark, assets=assets)
 
     for shape in shapes:
         if shape.is_highlighter and shape.type != ShapeType.FRAME and shape.intersects_rect(visible):
             if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark)
+                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
             else:
-                draw_shape(cr, shape, dark=dark)
+                draw_shape(cr, shape, dark=dark, assets=assets)
 
     for shape in shapes:
         if (
@@ -690,9 +742,9 @@ def render_scene(
             and shape.intersects_rect(visible)
         ):
             if render_cache is not None:
-                render_cache.draw_cached(cr, shape, dark=dark)
+                render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
             else:
-                draw_shape(cr, shape, dark=dark)
+                draw_shape(cr, shape, dark=dark, assets=assets)
 
     if binding_preview_id:
         for shape in shapes:

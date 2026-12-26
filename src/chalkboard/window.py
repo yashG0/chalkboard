@@ -15,16 +15,17 @@ from .core.document import Document
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
 from .hud.zoom_bar import ZoomBar
+from .io.container import CHALK_EXTENSION, load_board, save_chalk
 from .io.json import (
     FILE_EXTENSION,
     DocumentError,
     clear_recovery,
-    load_document,
     load_recovery,
     save_document,
     save_recovery,
 )
 from .io.png import export_png_bytes
+from .io.svg import export_svg_string
 
 AUTOSAVE_INTERVAL_SECONDS = 30
 
@@ -97,6 +98,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
+        self.canvas.connect('file-open-requested', lambda _c, p: self._confirm_discard(lambda: self.open_path(p)))
         self.tool_lock_button.connect(
             'toggled',
             lambda btn: self.canvas.set_tool_locked(btn.get_active()),
@@ -121,7 +123,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._add_action('save', lambda *_: self.save_current())
         self._add_action('save-as', lambda *_: self._prompt_save_as())
         self._add_action('export', lambda *_: self._open_export_dialog())
-        self._add_action('copy-png', lambda *_: self._copy_as_png())
+        self._add_action('copy-png', lambda *_: self._copy_as_png(selection_only=False))
+        self._add_action('copy-selection-png', lambda *_: self._copy_as_png(selection_only=True))
+        self._add_action('copy-selection-svg', lambda *_: self._copy_selection_svg())
 
         app = self.get_application()
         if app is not None:
@@ -232,9 +236,11 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         *,
         path: Path | None,
         dirty: bool = False,
+        assets: dict[str, bytes] | None = None,
     ) -> None:
         self.canvas.document = document
         self.canvas.camera = camera
+        self.canvas.assets = dict(assets) if assets is not None else {}
         self.canvas.selected_ids.clear()
         self.canvas.history.clear()
         self.canvas.clear_render_cache()
@@ -247,8 +253,28 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._update_title()
         self.canvas.queue_draw()
 
+    def _register_recent(self, path: Path) -> None:
+        try:
+            Gtk.RecentManager.get_default().add_item(path.resolve().as_uri())
+        except Exception:
+            pass
+
+    def open_path(self, path_str: str) -> None:
+        """Open a ``.chalk`` or legacy ``.json`` board file by path."""
+        try:
+            doc, cam, assets = load_board(path_str)
+        except DocumentError as exc:
+            self._show_error('Could Not Open Board', str(exc))
+            return
+        clear_recovery()
+        path = Path(path_str)
+        self._apply_loaded_document(doc, cam, path=path, dirty=False, assets=assets)
+        self._register_recent(path)
+        self.show_toast(f'Opened “{doc.name}”')
+
     def _new_document(self) -> None:
         self.canvas.document = Document()
+        self.canvas.assets.clear()
         self.canvas.selected_ids.clear()
         self.canvas.history.clear()
         self.canvas.clear_render_cache()
@@ -264,7 +290,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     def _file_filter(self) -> Gio.ListStore:
         flt = Gtk.FileFilter()
-        flt.set_name('Chalkboard Documents (*.chalkboard.json, *.json)')
+        flt.set_name('Chalkboard Boards (*.chalk, *.json)')
+        flt.add_pattern('*.chalk')
         flt.add_pattern('*.json')
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(flt)
@@ -281,16 +308,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             except GLib.Error:
                 return
             path_str = gfile.get_path()
-            if not path_str:
-                return
-            try:
-                doc, cam = load_document(path_str)
-            except DocumentError as exc:
-                self._show_error('Could Not Open Board', str(exc))
-                return
-            clear_recovery()
-            self._apply_loaded_document(doc, cam, path=Path(path_str), dirty=False)
-            self.show_toast(f'Opened “{doc.name}”')
+            if path_str:
+                self.open_path(path_str)
 
         dialog.open(self, None, _on_done)
 
@@ -304,7 +323,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog = Gtk.FileDialog.new()
         dialog.set_title('Save Board As')
         dialog.set_filters(self._file_filter())
-        default_name = f'{self.canvas.document.name}{FILE_EXTENSION}'
+        default_name = f'{self.canvas.document.name}{CHALK_EXTENSION}'
         dialog.set_initial_name(default_name)
 
         def _on_done(dlg, result) -> None:
@@ -316,8 +335,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             if not path_str:
                 return
             path = Path(path_str)
-            if not path.name.endswith('.json'):
-                path = path.with_name(path.name + FILE_EXTENSION)
+            if not (path.name.endswith(CHALK_EXTENSION) or path.name.endswith('.json')):
+                path = path.with_name(path.name + CHALK_EXTENSION)
             self._write_to_path(path, on_saved=on_saved)
 
         dialog.save(self, None, _on_done)
@@ -325,19 +344,25 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _write_to_path(self, path: Path, on_saved=None) -> None:
         try:
             stem = path.name
-            if stem.endswith(FILE_EXTENSION):
+            if stem.endswith(CHALK_EXTENSION):
+                stem = stem[: -len(CHALK_EXTENSION)]
+            elif stem.endswith(FILE_EXTENSION):
                 stem = stem[: -len(FILE_EXTENSION)]
             elif stem.endswith('.json'):
                 stem = stem[: -len('.json')]
             if stem:
                 self.canvas.document.name = stem
-            save_document(path, self.canvas.document, self.canvas.camera)
-        except OSError as exc:
+            if path.suffix.lower() == CHALK_EXTENSION:
+                save_chalk(path, self.canvas.document, self.canvas.camera, self.canvas.assets)
+            else:
+                save_document(path, self.canvas.document, self.canvas.camera)
+        except (OSError, DocumentError) as exc:
             self._show_error('Could Not Save Board', str(exc))
             return
         self._current_path = path
         self._set_dirty(False)
         self._update_title()
+        self._register_recent(path)
         clear_recovery()
         self.show_toast(f'Saved “{self.canvas.document.name}”')
         if on_saved is not None:
@@ -378,17 +403,55 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dark = Adw.StyleManager.get_default().get_dark()
         show_export_dialog(self, self.canvas.document, dark=dark, on_error=self._show_error)
 
-    def _copy_as_png(self) -> None:
+    def _target_document(self, selection_only: bool) -> Document | None:
+        if not selection_only:
+            return self.canvas.document
+        selected = [s for s in self.canvas.document.shapes if s.id in self.canvas.selected_ids]
+        if not selected:
+            self.show_toast('Select one or more shapes first')
+            return None
+        return Document(name=self.canvas.document.name, shapes=selected)
+
+    def _copy_as_png(self, *, selection_only: bool = False) -> None:
+        target_doc = self._target_document(selection_only)
+        if target_doc is None:
+            return
         try:
             dark = Adw.StyleManager.get_default().get_dark()
-            png_data = export_png_bytes(self.canvas.document, scale=2, transparent=False, dark=dark)
+            png_data = export_png_bytes(
+                target_doc,
+                scale=2,
+                transparent=selection_only,
+                dark=dark,
+                assets=self.canvas.assets,
+            )
             texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(png_data))
             display = self.get_display()
             if display is not None:
                 display.get_clipboard().set_texture(texture)
-            self.show_toast('Copied PNG to clipboard')
+            label = 'selection PNG' if selection_only else 'PNG'
+            self.show_toast(f'Copied {label} to clipboard')
         except Exception as exc:
             self._show_error('Could Not Copy PNG', str(exc))
+
+    def _copy_selection_svg(self) -> None:
+        target_doc = self._target_document(selection_only=True)
+        if target_doc is None:
+            return
+        try:
+            dark = Adw.StyleManager.get_default().get_dark()
+            svg_text = export_svg_string(
+                target_doc,
+                transparent=True,
+                dark=dark,
+                assets=self.canvas.assets,
+            )
+            display = self.get_display()
+            if display is not None:
+                display.get_clipboard().set(svg_text)
+            self.show_toast('Copied selection SVG to clipboard')
+        except Exception as exc:
+            self._show_error('Could Not Copy SVG', str(exc))
 
     def _on_close_request(self, _window) -> bool:
         if self._allow_close or not self._dirty:
