@@ -16,6 +16,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     canvas_container = Gtk.Template.Child()
     zoom_button = Gtk.Template.Child()
+    undo_button = Gtk.Template.Child()
+    redo_button = Gtk.Template.Child()
     tool_select = Gtk.Template.Child()
     tool_rect = Gtk.Template.Child()
     tool_ellipse = Gtk.Template.Child()
@@ -39,6 +41,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self.canvas.connect('camera-changed', self._on_camera_changed)
         self.canvas.connect('tool-changed', self._on_canvas_tool_changed)
+        self.canvas.connect('history-changed', self._on_history_changed)
+        self.undo_button.connect('clicked', lambda *_: self.canvas.undo())
+        self.redo_button.connect('clicked', lambda *_: self.canvas.redo())
         self.zoom_button.connect('clicked', lambda *_: self.canvas.reset_view())
         self.connect('map', self._on_first_map)
         self._centered = False
@@ -64,3 +69,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         button = self._tool_buttons.get(tool)
         if button is not None and not button.get_active():
             button.set_active(True)
+
+    def _on_history_changed(self, _canvas) -> None:
+        self.undo_button.set_sensitive(self.canvas.history.can_undo)
+        self.redo_button.set_sensitive(self.canvas.history.can_redo)

@@ -70,6 +70,25 @@ class Shape:
         self.x += dx
         self.y += dy
 
+    def clone(
+        self,
+        *,
+        dx: float = 0.0,
+        dy: float = 0.0,
+        new_id: bool = True,
+    ) -> 'Shape':
+        """Return an independent copy of this shape, optionally offset."""
+        return Shape(
+            id=f'shape-{uuid4().hex[:12]}' if new_id else self.id,
+            type=self.type,
+            x=self.x + dx,
+            y=self.y + dy,
+            width=self.width,
+            height=self.height,
+            style=self.style.copy(),
+            rotation=self.rotation,
+        )
+
 
 def new_shape(
     shape_type: ShapeType | str,

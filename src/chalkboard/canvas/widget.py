@@ -14,6 +14,13 @@ from ..core.geometry import (
     set_shape_bounds,
     shape_center,
 )
+from ..core.history import (
+    AddShapesCommand,
+    DeleteShapesCommand,
+    History,
+    ShapeTransform,
+    TransformShapesCommand,
+)
 from ..core.hit_test import (
     ROTATE_HANDLE,
     hit_test_handle,
@@ -31,6 +38,7 @@ SCROLL_PAN_SCALE = 24.0
 HIT_TOLERANCE_PX = 7.0
 NUDGE_STEP = 1.0
 NUDGE_STEP_LARGE = 10.0
+PASTE_OFFSET = 20.0
 
 _HANDLE_CURSORS = {
     'nw': 'nwse-resize',
@@ -46,7 +54,7 @@ _HANDLE_CURSORS = {
 
 
 class ChalkboardCanvas(Gtk.Widget):
-    """Infinite canvas with pan, zoom, shape drawing, and manipulation."""
+    """Infinite canvas with pan, zoom, shape drawing, manipulation, and history."""
 
     __gtype_name__ = 'ChalkboardCanvas'
 
@@ -54,6 +62,7 @@ class ChalkboardCanvas(Gtk.Widget):
         'camera-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'tool-changed': (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         'selection-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
+        'history-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(
@@ -65,9 +74,12 @@ class ChalkboardCanvas(Gtk.Widget):
         super().__init__(**kwargs)
         self.camera = camera if camera is not None else Camera()
         self.document = document if document is not None else Document()
+        self.history = History()
         self.active_tool: Tool = Tool.SELECT
         self.active_style: Style = Style()
         self.selected_ids: set[str] = set()
+        self._clipboard: list[Shape] = []
+        self._paste_count = 0
 
         self._style_manager = Adw.StyleManager.get_default()
         self._style_manager.connect('notify::dark', lambda *_: self.queue_draw())
@@ -86,6 +98,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._marquee_rect: tuple[float, float, float, float] | None = None
         self._marquee_base_selection: set[str] = set()
         self._move_origins: dict[str, tuple[float, float]] = {}
+        self._transform_before: dict[str, ShapeTransform] = {}
         self._resize_handle: str | None = None
         self._resize_shape_id: str | None = None
         self._resize_start_bounds = (0.0, 0.0, 0.0, 0.0)
@@ -142,6 +155,15 @@ class ChalkboardCanvas(Gtk.Widget):
         self.emit('camera-changed')
         self.queue_draw()
 
+    def _notify_history_changed(self) -> None:
+        self.emit('history-changed')
+
+    def _prune_selection(self) -> None:
+        valid = {s.id for s in self.document.shapes}
+        if not self.selected_ids.issubset(valid):
+            self.selected_ids &= valid
+            self.emit('selection-changed')
+
     def set_tool(self, tool: Tool) -> None:
         """Set the active tool and update cursor."""
         if self.active_tool != tool:
@@ -149,6 +171,24 @@ class ChalkboardCanvas(Gtk.Widget):
             if not self._space_pressed and self._interaction is None:
                 self.set_cursor_from_name(self._default_cursor())
             self.emit('tool-changed', tool.value)
+
+    def undo(self) -> bool:
+        """Undo the most recent edit."""
+        if self.history.undo(self.document):
+            self._prune_selection()
+            self._notify_history_changed()
+            self.queue_draw()
+            return True
+        return False
+
+    def redo(self) -> bool:
+        """Redo the most recently undone edit."""
+        if self.history.redo(self.document):
+            self._prune_selection()
+            self._notify_history_changed()
+            self.queue_draw()
+            return True
+        return False
 
     def select_all(self) -> None:
         self.selected_ids = {s.id for s in self.document.shapes}
@@ -162,16 +202,56 @@ class ChalkboardCanvas(Gtk.Widget):
     def delete_selected(self) -> None:
         if not self.selected_ids:
             return
-        for shape_id in list(self.selected_ids):
-            self.document.remove_shape(shape_id)
+        cmd = DeleteShapesCommand(self.document, list(self.selected_ids))
+        self.history.execute(cmd, self.document)
         self.selected_ids.clear()
+        self._notify_history_changed()
+        self._notify_selection_changed()
+
+    def copy_selected(self) -> None:
+        selected = self._selected_shapes()
+        if not selected:
+            return
+        self._clipboard = [s.clone(new_id=False) for s in selected]
+        self._paste_count = 0
+
+    def cut_selected(self) -> None:
+        if not self.selected_ids:
+            return
+        self.copy_selected()
+        self.delete_selected()
+
+    def paste_clipboard(self) -> None:
+        if not self._clipboard:
+            return
+        self._paste_count += 1
+        offset = PASTE_OFFSET * self._paste_count
+        pasted = [s.clone(dx=offset, dy=offset, new_id=True) for s in self._clipboard]
+        self.history.execute(AddShapesCommand(pasted), self.document)
+        self.selected_ids = {s.id for s in pasted}
+        self._notify_history_changed()
+        self._notify_selection_changed()
+
+    def duplicate_selected(self) -> None:
+        selected = self._selected_shapes()
+        if not selected:
+            return
+        dupes = [s.clone(dx=PASTE_OFFSET, dy=PASTE_OFFSET, new_id=True) for s in selected]
+        self.history.execute(AddShapesCommand(dupes), self.document)
+        self.selected_ids = {s.id for s in dupes}
+        self._notify_history_changed()
         self._notify_selection_changed()
 
     def nudge_selected(self, dx: float, dy: float) -> None:
-        if not self.selected_ids:
+        selected = self._selected_shapes()
+        if not selected:
             return
-        for shape in self._selected_shapes():
+        before = {s.id: ShapeTransform.from_shape(s) for s in selected}
+        for shape in selected:
             shape.move(dx, dy)
+        after = {s.id: ShapeTransform.from_shape(s) for s in selected}
+        self.history.record(TransformShapesCommand(before, after, coalesce_key='nudge'))
+        self._notify_history_changed()
         self.queue_draw()
 
     def zoom_in(self) -> None:
@@ -280,6 +360,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._rotate_center = (cx, cy)
                 self._rotate_start_angle = math.atan2(wy - cy, wx - cx)
                 self._rotate_initial_rotation = shape.rotation
+                self._transform_before = {shape.id: ShapeTransform.from_shape(shape)}
                 self.set_cursor_from_name('grabbing')
                 return
             if handle is not None:
@@ -287,6 +368,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._resize_handle = handle
                 self._resize_shape_id = shape.id
                 self._resize_start_bounds = shape.normalized_bounds()
+                self._transform_before = {shape.id: ShapeTransform.from_shape(shape)}
                 self.set_cursor_from_name(_HANDLE_CURSORS.get(handle, 'default'))
                 return
 
@@ -306,7 +388,9 @@ class ChalkboardCanvas(Gtk.Widget):
 
             if hit.id in self.selected_ids:
                 self._interaction = 'move'
-                self._move_origins = {s.id: (s.x, s.y) for s in self._selected_shapes()}
+                current_sel = self._selected_shapes()
+                self._move_origins = {s.id: (s.x, s.y) for s in current_sel}
+                self._transform_before = {s.id: ShapeTransform.from_shape(s) for s in current_sel}
                 self.set_cursor_from_name('move')
             else:
                 self._interaction = None
@@ -388,8 +472,9 @@ class ChalkboardCanvas(Gtk.Widget):
             self.set_cursor_from_name('grab' if self._space_pressed else self._default_cursor())
         elif interaction == 'draw' and self._draft_shape is not None:
             if not self._draft_shape.is_degenerate():
-                self.document.add_shape(self._draft_shape)
+                self.history.execute(AddShapesCommand([self._draft_shape]), self.document)
                 self.selected_ids = {self._draft_shape.id}
+                self._notify_history_changed()
                 self._notify_selection_changed()
             self._draft_shape = None
             self.queue_draw()
@@ -397,6 +482,15 @@ class ChalkboardCanvas(Gtk.Widget):
             self._marquee_rect = None
             self._notify_selection_changed()
         elif interaction in ('move', 'resize', 'rotate'):
+            after: dict[str, ShapeTransform] = {}
+            for sid in self._transform_before:
+                shape = self.document.get_shape(sid)
+                if shape is not None:
+                    after[sid] = ShapeTransform.from_shape(shape)
+            if after and after != self._transform_before:
+                self.history.record(TransformShapesCommand(self._transform_before, after))
+                self._notify_history_changed()
+            self._transform_before.clear()
             self._move_origins.clear()
             self._resize_handle = None
             self._resize_shape_id = None
@@ -443,8 +537,29 @@ class ChalkboardCanvas(Gtk.Widget):
             if keyval in (Gdk.KEY_0, Gdk.KEY_KP_0):
                 self.reset_view()
                 return True
+            if keyval == Gdk.KEY_z:
+                if shift:
+                    self.redo()
+                else:
+                    self.undo()
+                return True
+            if keyval == Gdk.KEY_y:
+                self.redo()
+                return True
             if keyval == Gdk.KEY_a:
                 self.select_all()
+                return True
+            if keyval == Gdk.KEY_c:
+                self.copy_selected()
+                return True
+            if keyval == Gdk.KEY_x:
+                self.cut_selected()
+                return True
+            if keyval == Gdk.KEY_v:
+                self.paste_clipboard()
+                return True
+            if keyval == Gdk.KEY_d:
+                self.duplicate_selected()
                 return True
             return False
 

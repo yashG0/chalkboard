@@ -17,7 +17,7 @@ class TestProjectFoundation(unittest.TestCase):
         self.assertEqual(config.APP_ID, 'me.yashgaurkar.Chalkboard')
         self.assertEqual(config.RESOURCE_BASE_PATH, '/me/yashgaurkar/Chalkboard')
         self.assertEqual(config.APP_NAME, 'Chalkboard')
-        self.assertEqual(config.APP_VERSION, '0.4.0')
+        self.assertEqual(config.APP_VERSION, '0.5.0')
 
 
 if __name__ == '__main__':

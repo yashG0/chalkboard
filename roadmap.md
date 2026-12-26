@@ -138,16 +138,16 @@ Users can select, move, resize, and manipulate objects.
 
 ### Tasks
 
-- [ ] Design the command/history system.
-- [ ] Implement add-shape commands.
-- [ ] Implement delete-shape commands.
-- [ ] Implement transform commands.
-- [ ] Implement style-change commands.
-- [ ] Implement reorder commands.
-- [ ] Add undo support.
-- [ ] Add redo support.
-- [ ] Coalesce continuous operations such as dragging.
-- [ ] Add copy and paste support.
+- [x] Design the command/history system.
+- [x] Implement add-shape commands.
+- [x] Implement delete-shape commands.
+- [x] Implement transform commands.
+- [x] Implement style-change commands.
+- [x] Implement reorder commands.
+- [x] Add undo support.
+- [x] Add redo support.
+- [x] Coalesce continuous operations such as dragging.
+- [x] Add copy and paste support.
 
 ### Expected result
 

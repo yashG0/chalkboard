@@ -10,6 +10,20 @@
       <object class="AdwToolbarView">
         <child type="top">
           <object class="AdwHeaderBar">
+            <child type="start">
+              <object class="GtkButton" id="undo_button">
+                <property name="icon-name">edit-undo-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Undo (Ctrl+Z)</property>
+                <property name="sensitive">False</property>
+              </object>
+            </child>
+            <child type="start">
+              <object class="GtkButton" id="redo_button">
+                <property name="icon-name">edit-redo-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Redo (Ctrl+Shift+Z)</property>
+                <property name="sensitive">False</property>
+              </object>
+            </child>
             <child type="title">
               <object class="GtkBox">
                 <style>
