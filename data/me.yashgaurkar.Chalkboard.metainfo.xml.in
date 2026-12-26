@@ -27,6 +27,25 @@
     <color type="primary" scheme_preference="dark">#1c71d8</color>
   </branding>
 
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-dark.png</image>
+      <caption>Chalkboard dark theme with Style Inspector and selected shape</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-light.png</image>
+      <caption>Chalkboard light theme with Style Inspector and adaptive grid</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/selection-dark.png</image>
+      <caption>Drawing shapes with resize and rotation handles</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/canvas-dark.png</image>
+      <caption>Clean infinite canvas with adaptive grid and zoom bar</caption>
+    </screenshot>
+  </screenshots>
+
   <releases>
     <release version="1.0.0" date="2026-12-26">
       <description translate="no">

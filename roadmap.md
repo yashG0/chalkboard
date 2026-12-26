@@ -288,7 +288,7 @@ A polished native GNOME application with consistent UI behaviour.
 - [x] Test clean installation.
 - [x] Update README.
 - [x] Write user documentation.
-- [ ] Prepare screenshots.
+- [x] Prepare screenshots.
 - [x] Document known limitations.
 - [x] Prepare release notes.
 
