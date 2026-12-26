@@ -20,7 +20,7 @@
 
 | Style Inspector | About Chalkboard 2.3.0 |
 |---|---|
-| ![Chalkboard repositionable and collapsible Style Inspector](data/screenshots/inspector-light.png) | ![About Chalkboard 2.3.0 dialog](data/screenshots/about-light.png) |
+| ![Chalkboard repositionable and collapsible Style Inspector](data/screenshots/inspector-light.png) | ![About Chalkboard 2.3.0 dialog](data/screenshots/about-dark.png) |
 
 ## Features
 
