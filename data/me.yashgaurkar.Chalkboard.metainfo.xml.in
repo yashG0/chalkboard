@@ -29,20 +29,20 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-dark.png</image>
-      <caption>Chalkboard dark theme with Style Inspector and selected shape</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-light.png</image>
-      <caption>Chalkboard light theme with Style Inspector and adaptive grid</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/selection-dark.png</image>
-      <caption>Drawing shapes with resize and rotation handles</caption>
-    </screenshot>
-    <screenshot>
       <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/canvas-dark.png</image>
-      <caption>Clean infinite canvas with adaptive grid and zoom bar</caption>
+      <caption>Chalkboard dark theme with adaptive grid and labeled arrow diagram</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/canvas-light.png</image>
+      <caption>Chalkboard light theme with adaptive grid and labeled arrow diagram</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-dark.png</image>
+      <caption>Floating Style Inspector on a solid dark canvas with live GNOME accent color</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/about-dark.png</image>
+      <caption>About Chalkboard 2.0.0 dialog on GNOME</caption>
     </screenshot>
   </screenshots>
 

@@ -10,11 +10,11 @@
 
 | Dark Theme | Light Theme |
 |---|---|
-| ![Chalkboard dark theme with Style Inspector](data/screenshots/inspector-dark.png) | ![Chalkboard light theme with Style Inspector](data/screenshots/inspector-light.png) |
+| ![Chalkboard dark theme with grid and labeled arrow](data/screenshots/canvas-dark.png) | ![Chalkboard light theme with grid and labeled arrow](data/screenshots/canvas-light.png) |
 
-| Shape Selection & Handles | Infinite Canvas & Grid |
+| Style Inspector (Solid Background) | About Chalkboard 2.0.0 |
 |---|---|
-| ![Drawing shapes with resize and rotation handles](data/screenshots/selection-dark.png) | ![Clean infinite canvas with adaptive grid](data/screenshots/canvas-dark.png) |
+| ![Chalkboard floating Style Inspector on solid dark background](data/screenshots/inspector-dark.png) | ![About Chalkboard 2.0.0 dialog](data/screenshots/about-dark.png) |
 
 ## Features
 
