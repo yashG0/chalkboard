@@ -27,6 +27,8 @@ class ShapeType(StrEnum):
     ARROW = 'arrow'
     FREEHAND = 'freehand'
     TEXT = 'text'
+    FRAME = 'frame'
+    NOTE = 'note'
 
 
 @dataclass
@@ -61,6 +63,8 @@ class Shape:
     end_arrow: str = 'none'
     start_binding: str | None = None
     end_binding: str | None = None
+    group_id: str | None = None
+    locked: bool = False
 
     def normalized_bounds(self) -> tuple[float, float, float, float]:
         """Return axis-aligned ``(min_x, min_y, max_x, max_y)``."""
@@ -147,6 +151,8 @@ class Shape:
             end_arrow=self.end_arrow,
             start_binding=self.start_binding if not new_id else None,
             end_binding=self.end_binding if not new_id else None,
+            group_id=None if new_id else self.group_id,
+            locked=False if new_id else self.locked,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -181,6 +187,10 @@ class Shape:
             data['start_binding'] = self.start_binding
         if self.end_binding is not None:
             data['end_binding'] = self.end_binding
+        if self.group_id is not None:
+            data['group_id'] = self.group_id
+        if self.locked:
+            data['locked'] = True
         return data
 
     @classmethod
@@ -214,6 +224,8 @@ class Shape:
             end_arrow=str(raw.get('end_arrow', default_end_arrow)),
             start_binding=raw.get('start_binding'),
             end_binding=raw.get('end_binding'),
+            group_id=raw.get('group_id'),
+            locked=bool(raw.get('locked', False)),
         )
 
 

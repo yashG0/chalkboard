@@ -39,6 +39,8 @@ _SELECTION_COLOR = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
 _SELECTION_FILL = (0.208, 0.518, 0.894, 0.12)
 _BIND_PREVIEW_COLOR = (0.208, 0.518, 0.894, 0.85)
 _BEND_HANDLE_COLOR = (0.569, 0.255, 0.675, 1.0)  # Adwaita purple #9141ac
+_SNAP_GUIDE_COLOR = (0.902, 0.224, 0.424, 0.90)  # Crisp rose/coral guide
+_LOCKED_COLOR = (0.60, 0.60, 0.62, 0.90)
 _HANDLE_SIZE_PX = 8.0
 
 
@@ -310,6 +312,51 @@ def draw_shape(
 
     _build_box_path(cr, shape.type, min_x, min_y, w, h)
 
+    if shape.type == ShapeType.FRAME:
+        # Subtle tinted backdrop + rounded dashed/solid frame + title caption
+        bg = (1.0, 1.0, 1.0, 0.03 * opacity) if dark else (0.0, 0.0, 0.0, 0.025 * opacity)
+        border = (1.0, 1.0, 1.0, 0.28 * opacity) if dark else (0.0, 0.0, 0.0, 0.28 * opacity)
+        cr.new_path()
+        cr.rectangle(min_x, min_y, w, h)
+        cr.set_source_rgba(*bg)
+        cr.fill_preserve()
+        cr.set_source_rgba(*border)
+        cr.set_line_width(1.5)
+        cr.set_dash([])
+        cr.stroke()
+
+        title = shape.text or 'Frame'
+        label_color = (0.85, 0.85, 0.88, 0.85 * opacity) if dark else (0.25, 0.25, 0.28, 0.85 * opacity)
+        cr.set_source_rgba(*label_color)
+        if _HAS_PANGO:
+            layout = PangoCairo.create_layout(cr)
+            layout.set_font_description(Pango.FontDescription.from_string('Sans Bold 11'))
+            layout.set_text(title, -1)
+            cr.move_to(min_x, min_y - 20.0)
+            PangoCairo.show_layout(cr, layout)
+        cr.restore()
+        return
+
+    if shape.type == ShapeType.NOTE:
+        # Soft drop shadow
+        cr.new_path()
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.16 * opacity)
+        cr.rectangle(min_x + 3.0, min_y + 4.0, w, h)
+        cr.fill()
+        # Sticky note body
+        note_fill = fill_rgba if fill_rgba is not None else (0.988, 0.945, 0.569, 1.0)
+        cr.rectangle(min_x, min_y, w, h)
+        cr.set_source_rgba(note_fill[0], note_fill[1], note_fill[2], note_fill[3] * opacity)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.15 * opacity)
+        cr.set_line_width(1.0)
+        cr.set_dash([])
+        cr.stroke()
+        if shape.text:
+            _draw_wrapped_shape_text(cr, shape, min_x, min_y, w, h, (0.14, 0.14, 0.15, 1.0), opacity)
+        cr.restore()
+        return
+
     if fill_rgba is not None:
         r, g, b, a = fill_rgba
         cr.set_source_rgba(r, g, b, a * opacity)
@@ -414,11 +461,16 @@ def draw_selection_overlay(
             cr.rotate(shape.rotation)
             cr.translate(-mx, -my)
 
-        cr.set_source_rgba(*_SELECTION_COLOR)
+        cr.set_source_rgba(*(_LOCKED_COLOR if shape.locked else _SELECTION_COLOR))
         cr.set_line_width(line_w)
+        if shape.locked:
+            cr.set_dash([4.0 * inv_zoom, 3.0 * inv_zoom])
         cr.rectangle(x1, y1, x2 - x1, y2 - y1)
         cr.stroke()
         cr.restore()
+
+        if shape.locked:
+            return
 
         handles = selection_handles(bounds, camera.zoom, rotation=shape.rotation)
         n_pos = handles['n']
@@ -567,6 +619,30 @@ def draw_eraser_trail(
     cr.restore()
 
 
+def draw_snap_guides(
+    cr: cairo.Context,
+    camera: Camera,
+    guides: list,
+) -> None:
+    """Draw temporary alignment snap guide lines during drag."""
+    if not guides:
+        return
+    inv_zoom = 1.0 / max(camera.zoom, 1e-6)
+    cr.save()
+    cr.set_source_rgba(*_SNAP_GUIDE_COLOR)
+    cr.set_line_width(1.0 * inv_zoom)
+    cr.set_dash([4.0 * inv_zoom, 3.0 * inv_zoom])
+    for guide in guides:
+        if guide.orientation == 'v':
+            cr.move_to(guide.position, guide.start)
+            cr.line_to(guide.position, guide.end)
+        else:
+            cr.move_to(guide.start, guide.position)
+            cr.line_to(guide.end, guide.position)
+    cr.stroke()
+    cr.restore()
+
+
 def render_scene(
     cr: cairo.Context,
     camera: Camera,
@@ -581,6 +657,7 @@ def render_scene(
     render_cache: ShapeRenderCache | None = None,
     binding_preview_id: str | None = None,
     eraser_trail: list[tuple[float, float]] | None = None,
+    snap_guides: list | None = None,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(cr, camera, width, height, dark=dark)
@@ -591,16 +668,27 @@ def render_scene(
     cr.scale(camera.zoom, camera.zoom)
     cr.translate(-camera.x, -camera.y)
 
-    # Render highlighters underneath normal ink for crisp readability
+    # Render frames at the bottom, highlighters next, then normal shapes on top
     for shape in shapes:
-        if shape.is_highlighter and shape.intersects_rect(visible):
+        if shape.type == ShapeType.FRAME and shape.intersects_rect(visible):
             if render_cache is not None:
                 render_cache.draw_cached(cr, shape, dark=dark)
             else:
                 draw_shape(cr, shape, dark=dark)
 
     for shape in shapes:
-        if not shape.is_highlighter and shape.intersects_rect(visible):
+        if shape.is_highlighter and shape.type != ShapeType.FRAME and shape.intersects_rect(visible):
+            if render_cache is not None:
+                render_cache.draw_cached(cr, shape, dark=dark)
+            else:
+                draw_shape(cr, shape, dark=dark)
+
+    for shape in shapes:
+        if (
+            not shape.is_highlighter
+            and shape.type != ShapeType.FRAME
+            and shape.intersects_rect(visible)
+        ):
             if render_cache is not None:
                 render_cache.draw_cached(cr, shape, dark=dark)
             else:
@@ -614,6 +702,9 @@ def render_scene(
 
     if draft_shape is not None:
         draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75)
+
+    if snap_guides:
+        draw_snap_guides(cr, camera, snap_guides)
 
     if eraser_trail:
         draw_eraser_trail(cr, camera, eraser_trail)

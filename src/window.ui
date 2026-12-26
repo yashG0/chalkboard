@@ -100,6 +100,20 @@
                   </object>
                 </child>
                 <child>
+                  <object class="GtkToggleButton" id="tool_frame">
+                    <property name="label" translatable="yes">Frame</property>
+                    <property name="tooltip-text" translatable="yes">Frame (F)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_note">
+                    <property name="label" translatable="yes">Note</property>
+                    <property name="tooltip-text" translatable="yes">Sticky Note (N)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkToggleButton" id="tool_eraser">
                     <property name="label" translatable="yes">Eraser</property>
                     <property name="tooltip-text" translatable="yes">Eraser (X)</property>

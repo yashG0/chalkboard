@@ -13,6 +13,8 @@
         <child><object class="AdwShortcutsItem"><property name="title">Freehand Pen</property><property name="accelerator">p</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Highlighter</property><property name="accelerator">h</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Text</property><property name="accelerator">t</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Frame</property><property name="accelerator">f</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Sticky Note</property><property name="accelerator">n</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Eraser</property><property name="accelerator">x</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Toggle Tool Lock</property><property name="accelerator">q</property></object></child>
       </object>
@@ -26,6 +28,9 @@
         <child><object class="AdwShortcutsItem"><property name="title">Cut</property><property name="accelerator">&lt;Control&gt;x</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Paste</property><property name="accelerator">&lt;Control&gt;v</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Duplicate</property><property name="accelerator">&lt;Control&gt;d</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Group Selected</property><property name="accelerator">&lt;Control&gt;g</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Ungroup Selected</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;g</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Lock / Unlock</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;l</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Select All</property><property name="accelerator">&lt;Control&gt;a</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Delete Selected</property><property name="accelerator">Delete</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Bring Forward / Front</property><property name="accelerator">&lt;Control&gt;bracketright</property></object></child>

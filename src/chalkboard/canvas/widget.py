@@ -27,6 +27,7 @@ from ..core.history import (
     ReorderShapesCommand,
     ShapeTransform,
     TransformShapesCommand,
+    UpdateFieldsCommand,
     UpdateTextCommand,
 )
 from ..core.hit_test import (
@@ -43,7 +44,13 @@ from ..core.interaction import (
     edge_autoscroll_velocity,
     fit_camera_to_shapes,
 )
-from ..core.shape import Shape, ShapeType, new_shape
+from ..core.geometry import combined_bounds
+from ..core.shape import Shape, ShapeType, new_id, new_shape
+from ..core.snapping import (
+    compute_alignment_transforms,
+    compute_distribution_transforms,
+    compute_snap,
+)
 from ..core.style import Style
 from .renderer import ShapeRenderCache, render_scene
 from .tools import Tool
@@ -122,6 +129,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._pointer_y = 0.0
         self._space_pressed = False
         self._shift_pressed = False
+        self._ctrl_pressed = False
         self._pinch_start_zoom = self.camera.zoom
 
         # Active gesture state
@@ -147,6 +155,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._bend_shape_id: str | None = None
         self._bend_initial_offset = 0.0
         self._binding_preview_id: str | None = None
+        self._snap_guides: list = []
         self._current_stylus_pressure = 0.5
         self._eraser_trail: list[tuple[float, float]] = []
         self._erased_snapshots: list[dict] = []
@@ -372,6 +381,7 @@ class ChalkboardCanvas(Gtk.Widget):
             self.selected_ids = set(self._marquee_base_selection)
             self._notify_selection_changed()
         elif interaction in ('move', 'resize', 'rotate'):
+            self._snap_guides.clear()
             if self._alt_duplicated_ids:
                 self.document.apply([DeleteShape(shape_id=sid) for sid in self._alt_duplicated_ids])
                 self._alt_duplicated_ids.clear()
@@ -521,13 +531,60 @@ class ChalkboardCanvas(Gtk.Widget):
             self.selected_ids.clear()
             self._notify_selection_changed()
 
-    def delete_selected(self) -> None:
-        if not self.selected_ids:
+    def group_selected(self) -> None:
+        selected = [s for s in self._selected_shapes() if not s.locked]
+        if len(selected) < 2:
             return
-        cmd = DeleteShapesCommand(self.document, list(self.selected_ids))
+        gid = new_id()
+        before = {s.id: {'group_id': s.group_id} for s in selected}
+        after = {s.id: {'group_id': gid} for s in selected}
+        self.history.execute(UpdateFieldsCommand(before, after), self.document)
+        self._notify_history_changed()
+        self.queue_draw()
+
+    def ungroup_selected(self) -> None:
+        selected = [s for s in self._selected_shapes() if s.group_id is not None and not s.locked]
+        if not selected:
+            return
+        before = {s.id: {'group_id': s.group_id} for s in selected}
+        after = {s.id: {'group_id': None} for s in selected}
+        self.history.execute(UpdateFieldsCommand(before, after), self.document)
+        self._notify_history_changed()
+        self.queue_draw()
+
+    def toggle_lock_selected(self) -> None:
+        selected = self._selected_shapes()
+        if not selected:
+            return
+        target_locked = not all(s.locked for s in selected)
+        before = {s.id: {'locked': s.locked} for s in selected}
+        after = {s.id: {'locked': target_locked} for s in selected}
+        self.history.execute(UpdateFieldsCommand(before, after), self.document)
+        self._notify_history_changed()
+        self.queue_draw()
+
+    def align_selected(self, mode: str) -> None:
+        before, after = compute_alignment_transforms(self._selected_shapes(), mode)
+        if after:
+            self.history.execute(TransformShapesCommand(before, after), self.document)
+            self._notify_history_changed()
+            self.queue_draw()
+
+    def distribute_selected(self, axis: str) -> None:
+        before, after = compute_distribution_transforms(self._selected_shapes(), axis)
+        if after:
+            self.history.execute(TransformShapesCommand(before, after), self.document)
+            self._notify_history_changed()
+            self.queue_draw()
+
+    def delete_selected(self) -> None:
+        ids = [s.id for s in self._selected_shapes() if not s.locked]
+        if not ids:
+            return
+        cmd = DeleteShapesCommand(self.document, ids)
         self.history.execute(cmd, self.document)
         self.document.update_bindings()
-        self.selected_ids.clear()
+        self.selected_ids -= set(ids)
         self._notify_history_changed()
         self._notify_selection_changed()
 
@@ -566,7 +623,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._notify_selection_changed()
 
     def nudge_selected(self, dx: float, dy: float) -> None:
-        selected = self._selected_shapes()
+        selected = [s for s in self._selected_shapes() if not s.locked]
         if not selected:
             return
         before = {s.id: ShapeTransform.from_shape(s) for s in selected}
@@ -680,6 +737,8 @@ class ChalkboardCanvas(Gtk.Widget):
             ShapeType.ELLIPSE,
             ShapeType.DIAMOND,
             ShapeType.ARROW,
+            ShapeType.FRAME,
+            ShapeType.NOTE,
         ):
             self.selected_ids = {hit.id}
             self._notify_selection_changed()
@@ -741,6 +800,10 @@ class ChalkboardCanvas(Gtk.Widget):
             if self.active_tool == Tool.HIGHLIGHTER:
                 extra['points'] = [(0.0, 0.0)]
                 extra['is_highlighter'] = True
+            elif self.active_tool == Tool.FRAME:
+                extra['text'] = 'Frame'
+            elif self.active_tool == Tool.NOTE:
+                extra['style'] = Style(stroke='#b8a232', fill='#fff3a0', stroke_width=1.0)
             elif stype == ShapeType.FREEHAND:
                 extra['points'] = [(0.0, 0.0)]
                 extra['pressures'] = [self._current_stylus_pressure]
@@ -796,34 +859,42 @@ class ChalkboardCanvas(Gtk.Widget):
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
         if hit is not None:
+            group_ids = (
+                {s.id for s in self.document.shapes if s.group_id == hit.group_id}
+                if hit.group_id is not None
+                else {hit.id}
+            )
             if shift:
                 if hit.id in self.selected_ids:
-                    self.selected_ids.remove(hit.id)
+                    self.selected_ids -= group_ids
                 else:
-                    self.selected_ids.add(hit.id)
+                    self.selected_ids |= group_ids
                 self._notify_selection_changed()
             elif hit.id not in self.selected_ids:
-                self.selected_ids = {hit.id}
+                self.selected_ids = set(group_ids)
                 self._notify_selection_changed()
 
             if hit.id in self.selected_ids:
+                movable = [s for s in self._selected_shapes() if not s.locked]
+                if not movable:
+                    self._interaction = None
+                    return
                 self._interaction = 'move'
                 self._start_autoscroll()
-                current_sel = self._selected_shapes()
                 if alt:
-                    dupes = [s.clone(new_id=True) for s in current_sel]
+                    dupes = [s.clone(new_id=True) for s in movable]
                     self.document.apply([
                         CreateShape(shape_id=d.id, data=d.to_dict())
                         for d in dupes
                     ])
                     self._alt_duplicated_ids = [d.id for d in dupes]
                     self.selected_ids = set(self._alt_duplicated_ids)
-                    current_sel = self._selected_shapes()
+                    movable = self._selected_shapes()
                     self._notify_selection_changed()
                 else:
                     self._alt_duplicated_ids.clear()
-                self._move_origins = {s.id: (s.x, s.y) for s in current_sel}
-                self._transform_before = {s.id: ShapeTransform.from_shape(s) for s in current_sel}
+                self._move_origins = {s.id: (s.x, s.y) for s in movable}
+                self._transform_before = {s.id: ShapeTransform.from_shape(s) for s in movable}
                 self.set_cursor_from_name('move')
             else:
                 self._interaction = None
@@ -914,6 +985,31 @@ class ChalkboardCanvas(Gtk.Widget):
                 if shape is not None:
                     shape.x = ox + dw
                     shape.y = oy + dh
+
+            moving_shapes = [
+                self.document.get_shape(sid)
+                for sid in self._move_origins
+            ]
+            moving_shapes = [s for s in moving_shapes if s is not None]
+            self._snap_guides.clear()
+            if moving_shapes and not self._ctrl_pressed:
+                m_bounds = combined_bounds(moving_shapes)
+                others = [
+                    s for s in self.document.shapes
+                    if s.id not in self._move_origins and s.type != ShapeType.FREEHAND
+                ]
+                if m_bounds is not None and others:
+                    sdx, sdy, guides = compute_snap(
+                        m_bounds,
+                        others,
+                        threshold=6.0 / max(self.camera.zoom, 1e-6),
+                    )
+                    if sdx or sdy:
+                        for s in moving_shapes:
+                            s.x += sdx
+                            s.y += sdy
+                    self._snap_guides = guides
+
             self.document.update_bindings(set(self._move_origins.keys()))
             self.queue_draw()
         elif self._interaction == 'resize' and self._resize_shape_id and self._resize_handle:
@@ -1032,6 +1128,7 @@ class ChalkboardCanvas(Gtk.Widget):
             self._marquee_rect = None
             self._notify_selection_changed()
         elif interaction in ('move', 'resize', 'rotate'):
+            self._snap_guides.clear()
             if self._alt_duplicated_ids:
                 dupes = [s for s in self.document.shapes if s.id in self._alt_duplicated_ids]
                 self.document.apply([DeleteShape(shape_id=sid) for sid in self._alt_duplicated_ids])
@@ -1081,6 +1178,9 @@ class ChalkboardCanvas(Gtk.Widget):
         if keyval in (Gdk.KEY_Shift_L, Gdk.KEY_Shift_R):
             self._shift_pressed = True
             return False
+        if keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+            self._ctrl_pressed = True
+            return False
 
         if keyval == Gdk.KEY_space and not self._space_pressed:
             self._space_pressed = True
@@ -1127,6 +1227,12 @@ class ChalkboardCanvas(Gtk.Widget):
                 return True
             if keyval in (Gdk.KEY_d, Gdk.KEY_D):
                 self.duplicate_selected()
+                return True
+            if keyval in (Gdk.KEY_g, Gdk.KEY_G):
+                self.ungroup_selected() if shift else self.group_selected()
+                return True
+            if keyval in (Gdk.KEY_l, Gdk.KEY_L) and shift:
+                self.toggle_lock_selected()
                 return True
             if keyval in (Gdk.KEY_bracketright, Gdk.KEY_braceright):
                 self._reorder_selected('front' if (shift or keyval == Gdk.KEY_braceright) else 'forward')
@@ -1177,6 +1283,8 @@ class ChalkboardCanvas(Gtk.Widget):
             Gdk.KEY_p: Tool.FREEHAND,
             Gdk.KEY_h: Tool.HIGHLIGHTER,
             Gdk.KEY_t: Tool.TEXT,
+            Gdk.KEY_f: Tool.FRAME,
+            Gdk.KEY_n: Tool.NOTE,
             Gdk.KEY_x: Tool.ERASER,
         }
         tool = tool_keys.get(keyval)
@@ -1189,6 +1297,8 @@ class ChalkboardCanvas(Gtk.Widget):
     def _on_key_released(self, _controller, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> None:
         if keyval in (Gdk.KEY_Shift_L, Gdk.KEY_Shift_R):
             self._shift_pressed = False
+        if keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+            self._ctrl_pressed = False
         if keyval == Gdk.KEY_space:
             self._space_pressed = False
             if self._interaction is None:
@@ -1216,4 +1326,5 @@ class ChalkboardCanvas(Gtk.Widget):
             render_cache=self._render_cache,
             binding_preview_id=self._binding_preview_id,
             eraser_trail=self._eraser_trail or None,
+            snap_guides=self._snap_guides or None,
         )

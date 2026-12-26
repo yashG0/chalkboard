@@ -177,6 +177,32 @@ def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
         f'{dash_attr}{op_attr}{tf_attr}'
     )
 
+    if shape.type == ShapeType.FRAME:
+        title = escape(shape.text or 'Frame')
+        return (
+            f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' fill="rgba(0,0,0,0.03)" stroke="rgba(0,0,0,0.3)" stroke-width="1.5"{op_attr} />\n'
+            f'  <text x="{x1:.2f}" y="{y1 - 6.0:.2f}" font-family="sans-serif"'
+            f' font-weight="bold" font-size="12" fill="#444444"{op_attr}>{title}</text>'
+        )
+
+    if shape.type == ShapeType.NOTE:
+        note_fill = fill if fill != 'none' else '#fff3a0'
+        body = (
+            f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' fill={quoteattr(note_fill)} stroke="rgba(0,0,0,0.15)" stroke-width="1.0"{op_attr}{tf_attr} />'
+        )
+        if shape.text:
+            cx = x1 + w / 2.0
+            cy = y1 + h / 2.0
+            fs = max(10.0, shape.font_size - 2.0)
+            body += (
+                f'\n  <text x="{cx:.2f}" y="{cy + fs * 0.35:.2f}" text-anchor="middle"'
+                f' fill="#242426" font-family="sans-serif"'
+                f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{escape(shape.text)}</text>'
+            )
+        return body
+
     if shape.type == ShapeType.RECTANGLE:
         body = f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"{common} />'
     elif shape.type == ShapeType.ELLIPSE:

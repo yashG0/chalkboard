@@ -68,8 +68,18 @@ def point_in_shape(
     x1, y1, x2, y2 = shape.normalized_bounds()
     filled = _has_fill(shape)
 
-    if shape.type == ShapeType.TEXT:
+    if shape.type in (ShapeType.TEXT, ShapeType.NOTE):
         return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
+
+    if shape.type == ShapeType.FRAME:
+        # Hit frame edge or title strip above top-left corner
+        in_title = (x1 - tol) <= lx <= min(x2, x1 + 140.0) and (y1 - 24.0 - tol) <= ly <= (y1 + tol)
+        on_edge = (
+            (x1 - tol) <= lx <= (x2 + tol)
+            and (y1 - tol) <= ly <= (y2 + tol)
+            and (abs(lx - x1) <= tol or abs(lx - x2) <= tol or abs(ly - y1) <= tol or abs(ly - y2) <= tol)
+        )
+        return in_title or on_edge
 
     if shape.type == ShapeType.RECTANGLE:
         in_outer = (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)

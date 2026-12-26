@@ -119,6 +119,38 @@ class PropertiesInspector(Gtk.Box):
             layer_box.append(btn)
         inner.append(layer_box)
 
+        # Align & Distribute
+        inner.append(_section_label('Align & Distribute'))
+        align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        align_box.add_css_class('linked')
+        for label, tip, mode in (
+            ('L', 'Align Left', 'left'),
+            ('C', 'Align Center Horizontally', 'center_x'),
+            ('R', 'Align Right', 'right'),
+            ('T', 'Align Top', 'top'),
+            ('M', 'Align Middle Vertically', 'center_y'),
+            ('B', 'Align Bottom', 'bottom'),
+        ):
+            btn = Gtk.Button.new_with_label(label)
+            btn.set_tooltip_text(tip)
+            btn.set_hexpand(True)
+            btn.connect('clicked', lambda _b, m=mode: self._canvas.align_selected(m))
+            align_box.append(btn)
+        inner.append(align_box)
+
+        dist_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        dist_box.add_css_class('linked')
+        for label, tip, axis in (
+            ('Dist H', 'Distribute Horizontally', 'h'),
+            ('Dist V', 'Distribute Vertically', 'v'),
+        ):
+            btn = Gtk.Button.new_with_label(label)
+            btn.set_tooltip_text(tip)
+            btn.set_hexpand(True)
+            btn.connect('clicked', lambda _b, a=axis: self._canvas.distribute_selected(a))
+            dist_box.append(btn)
+        inner.append(dist_box)
+
         self._canvas.connect('selection-changed', lambda *_: self.sync_from_selection())
         self.sync_from_selection()
 

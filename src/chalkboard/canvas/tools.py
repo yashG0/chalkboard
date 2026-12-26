@@ -18,6 +18,8 @@ class Tool(StrEnum):
     FREEHAND = 'freehand'
     HIGHLIGHTER = 'highlighter'
     TEXT = 'text'
+    FRAME = 'frame'
+    NOTE = 'note'
     ERASER = 'eraser'
 
     @property
@@ -30,6 +32,8 @@ class Tool(StrEnum):
             Tool.ARROW,
             Tool.FREEHAND,
             Tool.HIGHLIGHTER,
+            Tool.FRAME,
+            Tool.NOTE,
         )
 
     def to_shape_type(self) -> ShapeType:

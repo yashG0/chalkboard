@@ -52,9 +52,9 @@ Native feel is hard to retrofit.
 
 ## Phase 14 — Snapping and Organization (v1.4.0)
 
-- [ ] Alignment and spacing guides.
-- [ ] Align, distribute, group, lock.
-- [ ] Frames and sticky notes.
+- [x] Alignment and spacing guides.
+- [x] Align, distribute, group, lock.
+- [x] Frames and sticky notes.
 - [ ] Spatial index only if profiling calls for it.
 
 ## Phase 15 — GNOME Integration (v1.5.0)

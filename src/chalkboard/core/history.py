@@ -232,6 +232,30 @@ class ChangeCurveCommand(Command):
         document.apply([UpdateShape(shape_id=self._shape_id, fields={'curve_offset': self._before})])
 
 
+class UpdateFieldsCommand(Command):
+    """Generic undoable field patch routed through ``Document.apply``."""
+
+    def __init__(
+        self,
+        before: dict[str, dict],
+        after: dict[str, dict],
+    ):
+        self._before = {sid: dict(fields) for sid, fields in before.items()}
+        self._after = {sid: dict(fields) for sid, fields in after.items()}
+
+    def do(self, document: Document) -> None:
+        document.apply([
+            UpdateShape(shape_id=sid, fields=fields)
+            for sid, fields in self._after.items()
+        ])
+
+    def undo(self, document: Document) -> None:
+        document.apply([
+            UpdateShape(shape_id=sid, fields=fields)
+            for sid, fields in self._before.items()
+        ])
+
+
 class History:
     """Bounded undo/redo command stack."""
 
