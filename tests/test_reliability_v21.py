@@ -237,6 +237,36 @@ class TestRepositoryConsistency(unittest.TestCase):
         }
         self.assertEqual(listed, actual)
 
+    def test_corner_radius_preference_clamped_and_exported(self):
+        from chalkboard.io.json import (
+            DEFAULT_CORNER_RADIUS,
+            MAX_CORNER_RADIUS,
+            MIN_CORNER_RADIUS,
+            clamp_corner_radius,
+            load_preferences,
+            save_preferences,
+        )
+        from chalkboard.io.svg import export_svg_string
+
+        self.assertEqual(clamp_corner_radius(-5), MIN_CORNER_RADIUS)
+        self.assertEqual(clamp_corner_radius(999), MAX_CORNER_RADIUS)
+        self.assertEqual(clamp_corner_radius('bad'), DEFAULT_CORNER_RADIUS)
+        self.assertEqual(clamp_corner_radius(12.4), 12)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ppath = Path(tmp) / 'prefs.json'
+            save_preferences({'corner_radius': 100}, path=ppath)
+            self.assertEqual(load_preferences(path=ppath)['corner_radius'], MAX_CORNER_RADIUS)
+            save_preferences({'corner_radius': -10}, path=ppath)
+            self.assertEqual(load_preferences(path=ppath)['corner_radius'], MIN_CORNER_RADIUS)
+
+        doc = Document()
+        doc.add_shape(new_shape(ShapeType.RECTANGLE, 0, 0, 120, 80))
+        svg_sharp = export_svg_string(doc, corner_radius=0)
+        svg_round = export_svg_string(doc, corner_radius=12)
+        self.assertIn('rx="0.00"', svg_sharp)
+        self.assertIn('rx="12.00"', svg_round)
+
 
 if __name__ == '__main__':
     unittest.main()

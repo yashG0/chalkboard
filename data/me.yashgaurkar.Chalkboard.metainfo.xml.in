@@ -47,6 +47,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.0" date="2026-12-26">
+      <description translate="no">
+        <p>Redesigned bottom dock, rounded shapes, and customizable corner radius preference.</p>
+        <ul>
+          <li>New grouped floating icon dock with custom 18x18 Cairo vector icons and shortcut key badges</li>
+          <li>Upgraded zoom pill with quick-view popover (Zoom In/Out, Reset, Zoom to Fit, Zoom to Selection)</li>
+          <li>Minimal bottom-right status pill showing object and selection counts</li>
+          <li>Subtle tldraw-style rounded corners on rectangles, diamonds, notes, and frames across canvas, PNG, and SVG</li>
+          <li>New Corner Radius preference (0-16 px) in Preferences with proportional clamping for small shapes</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-12-26">
       <description translate="no">
         <p>Stability, quality, and distribution release for Chalkboard.</p>

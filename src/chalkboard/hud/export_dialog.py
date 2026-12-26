@@ -14,6 +14,7 @@ def show_export_dialog(
     *,
     dark: bool = False,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = 8.0,
     on_error=None,
 ) -> None:
     """Present an ``Adw.Dialog`` to export ``document`` as PNG or SVG."""
@@ -81,6 +82,7 @@ def show_export_dialog(
                 transparent=transparent_row.get_active(),
                 dark=dark,
                 assets=assets,
+                corner_radius=corner_radius,
             )
             display = parent.get_display()
             if display is not None:
@@ -120,6 +122,7 @@ def show_export_dialog(
                         transparent=transparent,
                         dark=dark,
                         assets=assets,
+                        corner_radius=corner_radius,
                     )
                 else:
                     export_svg(
@@ -128,6 +131,7 @@ def show_export_dialog(
                         transparent=transparent,
                         dark=dark,
                         assets=assets,
+                        corner_radius=corner_radius,
                     )
             except Exception as exc:
                 if on_error is not None:

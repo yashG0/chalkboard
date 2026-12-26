@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Native Libadwaita Preferences dialog for theme and canvas background settings."""
+"""Native Libadwaita Preferences dialog for theme, canvas background, and shape settings."""
 
 from gi.repository import Adw, Gtk
+
+from ..io.json import (
+    DEFAULT_CORNER_RADIUS,
+    MAX_CORNER_RADIUS,
+    MIN_CORNER_RADIUS,
+    clamp_corner_radius,
+)
 
 _SCHEME_OPTIONS: tuple[tuple[str, str], ...] = (
     ('default', 'Follow System'),
@@ -22,6 +29,7 @@ def show_preferences_dialog(
     color_scheme: str,
     background_style: str,
     show_origin_axes: bool,
+    corner_radius: int = DEFAULT_CORNER_RADIUS,
     on_change,
 ) -> Adw.PreferencesDialog:
     """Present the Chalkboard Preferences dialog and apply changes live."""
@@ -49,16 +57,31 @@ def show_preferences_dialog(
     bg_group.add(axes_row)
     page.add(bg_group)
 
+    shapes_group = Adw.PreferencesGroup(title='Shapes')
+    radius_row = Adw.SpinRow.new_with_range(MIN_CORNER_RADIUS, MAX_CORNER_RADIUS, 1)
+    radius_row.set_title('Corner Radius')
+    radius_row.set_subtitle(
+        f'Roundness for rectangles, diamonds, notes, and frames ({MIN_CORNER_RADIUS}–{MAX_CORNER_RADIUS} px)'
+    )
+    radius_row.set_digits(0)
+    radius_row.set_snap_to_ticks(True)
+    radius_row.set_numeric(True)
+    radius_row.set_value(clamp_corner_radius(corner_radius))
+    shapes_group.add(radius_row)
+    page.add(shapes_group)
+
     def _emit() -> None:
         on_change(
             color_scheme=scheme_keys[scheme_row.get_selected()],
             background_style=bg_keys[bg_row.get_selected()],
             show_origin_axes=bool(axes_row.get_active()),
+            corner_radius=clamp_corner_radius(radius_row.get_value()),
         )
 
     scheme_row.connect('notify::selected', lambda *_: _emit())
     bg_row.connect('notify::selected', lambda *_: _emit())
     axes_row.connect('notify::active', lambda *_: _emit())
+    radius_row.connect('notify::value', lambda *_: _emit())
 
     dialog.present(parent)
     return dialog

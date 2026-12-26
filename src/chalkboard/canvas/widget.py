@@ -137,6 +137,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self.active_text_align: str | None = None
         self.background_style: str = 'grid'
         self.show_origin_axes: bool = True
+        self.corner_radius: int = 8
         self.selected_ids: set[str] = set()
         self.assets: dict[str, bytes] = {}
         self._clipboard: list[Shape] = []
@@ -1715,4 +1716,5 @@ class ChalkboardCanvas(Gtk.Widget):
             accent_rgba=accent_rgba,
             background_style=self.background_style,
             show_origin_axes=self.show_origin_axes,
+            corner_radius=self.corner_radius,
         )

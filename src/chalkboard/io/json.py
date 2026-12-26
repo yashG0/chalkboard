@@ -198,6 +198,17 @@ def clear_recovery(path: Path | None = None) -> None:
 
 VALID_COLOR_SCHEMES = ('default', 'light', 'dark')
 VALID_BACKGROUND_STYLES = ('grid', 'dots', 'none')
+MIN_CORNER_RADIUS = 0
+MAX_CORNER_RADIUS = 16
+DEFAULT_CORNER_RADIUS = 8
+
+
+def clamp_corner_radius(value: Any) -> int:
+    try:
+        parsed = int(round(float(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_CORNER_RADIUS
+    return max(MIN_CORNER_RADIUS, min(MAX_CORNER_RADIUS, parsed))
 
 
 def default_preferences() -> dict[str, Any]:
@@ -205,6 +216,7 @@ def default_preferences() -> dict[str, Any]:
         'color_scheme': 'default',
         'background_style': 'grid',
         'show_origin_axes': True,
+        'corner_radius': DEFAULT_CORNER_RADIUS,
     }
 
 
@@ -233,6 +245,8 @@ def load_preferences(path: Path | None = None) -> dict[str, Any]:
         axes = raw.get('show_origin_axes')
         if isinstance(axes, bool):
             prefs['show_origin_axes'] = axes
+        if 'corner_radius' in raw:
+            prefs['corner_radius'] = clamp_corner_radius(raw.get('corner_radius'))
     return prefs
 
 
@@ -246,6 +260,8 @@ def save_preferences(prefs: dict[str, Any], path: Path | None = None) -> Path:
         clean['background_style'] = prefs['background_style']
     if isinstance(prefs.get('show_origin_axes'), bool):
         clean['show_origin_axes'] = prefs['show_origin_axes']
+    if 'corner_radius' in prefs:
+        clean['corner_radius'] = clamp_corner_radius(prefs.get('corner_radius'))
     payload = json.dumps(clean, indent=2) + '\n'
     fd, tmp_name = tempfile.mkstemp(prefix='.prefs-', suffix='.tmp', dir=target.parent)
     try:

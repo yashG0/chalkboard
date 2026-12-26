@@ -539,6 +539,7 @@ def draw_shape(
     assets: dict[str, bytes] | None = None,
     skip_text: bool = False,
     label_cutout_text: str | None = None,
+    corner_radius: float = 8.0,
 ) -> None:
     """Draw a single shape in world coordinates onto ``cr``."""
     opacity = shape.style.opacity * alpha_multiplier
@@ -655,13 +656,13 @@ def draw_shape(
         cr.restore()
         return
 
-    _build_box_path(cr, shape.type, min_x, min_y, w, h)
+    _build_box_path(cr, shape.type, min_x, min_y, w, h, corner_radius=corner_radius)
 
     if shape.type == ShapeType.FRAME:
         # Subtle tinted backdrop + rounded frame + title caption
         bg = (1.0, 1.0, 1.0, 0.03 * opacity) if dark else (0.0, 0.0, 0.0, 0.025 * opacity)
         border = (1.0, 1.0, 1.0, 0.28 * opacity) if dark else (0.0, 0.0, 0.0, 0.28 * opacity)
-        frame_r = min(10.0, w * 0.2, h * 0.2)
+        frame_r = min(corner_radius * 1.25, w * 0.2, h * 0.2)
         cr.new_path()
         _rounded_rect_path(cr, min_x, min_y, w, h, frame_r)
         cr.set_source_rgba(*bg)
@@ -686,7 +687,7 @@ def draw_shape(
         return
 
     if shape.type == ShapeType.NOTE:
-        note_r = min(6.0, w * 0.15, h * 0.15)
+        note_r = min(corner_radius * 0.75, w * 0.15, h * 0.15)
         # Soft drop shadow
         cr.new_path()
         cr.set_source_rgba(0.0, 0.0, 0.0, 0.16 * opacity)
@@ -762,9 +763,11 @@ def _build_box_path(
     y: float,
     w: float,
     h: float,
+    *,
+    corner_radius: float = 8.0,
 ) -> None:
     if shape_type == ShapeType.RECTANGLE:
-        _rounded_rect_path(cr, x, y, w, h, min(8.0, w * 0.2, h * 0.2))
+        _rounded_rect_path(cr, x, y, w, h, min(corner_radius, w * 0.2, h * 0.2))
     elif shape_type == ShapeType.ELLIPSE:
         cx = x + w / 2.0
         cy = y + h / 2.0
@@ -783,7 +786,7 @@ def _build_box_path(
         _rounded_polygon_path(
             cr,
             [(cx, y), (x + w, cy), (cx, y + h), (x, cy)],
-            min(10.0, w * 0.12, h * 0.12),
+            min(corner_radius * 1.25, w * 0.12, h * 0.12),
         )
 
 
@@ -975,8 +978,9 @@ class ShapeRenderCache:
         *,
         dark: bool = False,
         assets: dict[str, bytes] | None = None,
+        corner_radius: float = 8.0,
     ) -> None:
-        key = self._key(shape, dark)
+        key = (*self._key(shape, dark), corner_radius)
         entry = self._entries.get(shape.id)
         if entry is None or entry[0] != key:
             x1, y1, x2, y2 = shape.bounding_box()
@@ -987,7 +991,7 @@ class ShapeRenderCache:
             extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
             surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
             rec_cr = cairo.Context(surface)
-            draw_shape(rec_cr, shape, dark=dark, assets=assets)
+            draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
             if len(self._entries) >= self._max_entries:
                 self._entries.clear()
             entry = (key, surface)
@@ -1073,6 +1077,7 @@ def render_scene(
     accent_rgba: tuple[float, float, float, float] | None = None,
     background_style: str = 'grid',
     show_origin_axes: bool = True,
+    corner_radius: float = 8.0,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(
@@ -1100,11 +1105,18 @@ def render_scene(
                 assets=assets,
                 skip_text=True,
                 label_cutout_text=live_edit_text if live_edit_text is not None else '',
+                corner_radius=corner_radius,
             )
         elif render_cache is not None:
-            render_cache.draw_cached(cr, shape, dark=dark, assets=assets)
+            render_cache.draw_cached(
+                cr,
+                shape,
+                dark=dark,
+                assets=assets,
+                corner_radius=corner_radius,
+            )
         else:
-            draw_shape(cr, shape, dark=dark, assets=assets)
+            draw_shape(cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
 
     # Render frames at the bottom, highlighters next, then normal shapes on top
     for shape in shapes:
@@ -1130,7 +1142,7 @@ def render_scene(
                 break
 
     if draft_shape is not None:
-        draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75)
+        draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75, corner_radius=corner_radius)
 
     if snap_guides:
         draw_snap_guides(cr, camera, snap_guides)

@@ -623,6 +623,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self.canvas.document,
             dark=dark,
             assets=self.canvas.assets,
+            corner_radius=self.canvas.corner_radius,
             on_error=self._show_error,
         )
 
@@ -648,6 +649,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 transparent=selection_only,
                 dark=dark,
                 assets=self.canvas.assets,
+                corner_radius=self.canvas.corner_radius,
             )
             display = self.get_display()
             if display is not None:
@@ -670,6 +672,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 transparent=True,
                 dark=dark,
                 assets=self.canvas.assets,
+                corner_radius=self.canvas.corner_radius,
             )
             display = self.get_display()
             if display is not None:

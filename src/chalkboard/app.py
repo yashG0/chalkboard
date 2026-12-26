@@ -221,6 +221,8 @@ class ChalkboardApplication(Adw.Application):
     def _apply_prefs_to_window(self, win: ChalkboardWindow) -> None:
         win.canvas.background_style = self._prefs['background_style']
         win.canvas.show_origin_axes = self._prefs['show_origin_axes']
+        win.canvas.corner_radius = self._prefs['corner_radius']
+        win.canvas.clear_render_cache()
         win.canvas.queue_draw()
 
     def _update_preferences(
@@ -229,11 +231,13 @@ class ChalkboardApplication(Adw.Application):
         color_scheme: str,
         background_style: str,
         show_origin_axes: bool,
+        corner_radius: int,
     ) -> None:
         self._prefs = {
             'color_scheme': color_scheme,
             'background_style': background_style,
             'show_origin_axes': show_origin_axes,
+            'corner_radius': corner_radius,
         }
         action = self.lookup_action('color-scheme')
         if action is not None:
@@ -267,6 +271,7 @@ class ChalkboardApplication(Adw.Application):
             color_scheme=self._prefs['color_scheme'],
             background_style=self._prefs['background_style'],
             show_origin_axes=self._prefs['show_origin_axes'],
+            corner_radius=self._prefs['corner_radius'],
             on_change=self._update_preferences,
         )
 

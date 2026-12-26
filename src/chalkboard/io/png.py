@@ -9,6 +9,7 @@ import cairo
 
 from ..canvas.renderer import draw_shape
 from ..core.document import Document
+from .json import DEFAULT_CORNER_RADIUS
 from .svg import DEFAULT_EXPORT_PADDING, compute_export_bounds
 
 
@@ -20,6 +21,7 @@ def export_png_surface(
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = DEFAULT_CORNER_RADIUS,
 ) -> cairo.ImageSurface:
     """Render ``document`` onto a Cairo ARGB32 image surface at ``scale``."""
     if scale < 1:
@@ -45,7 +47,7 @@ def export_png_surface(
     cr.translate(-min_x, -min_y)
 
     for shape in document.shapes:
-        draw_shape(cr, shape, dark=dark, assets=assets)
+        draw_shape(cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
 
     surface.flush()
     return surface
@@ -59,6 +61,7 @@ def export_png_bytes(
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = DEFAULT_CORNER_RADIUS,
 ) -> bytes:
     """Render ``document`` to PNG bytes."""
     surface = export_png_surface(
@@ -68,6 +71,7 @@ def export_png_bytes(
         dark=dark,
         padding=padding,
         assets=assets,
+        corner_radius=corner_radius,
     )
     buf = io.BytesIO()
     surface.write_to_png(buf)
@@ -83,6 +87,7 @@ def export_png(
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = DEFAULT_CORNER_RADIUS,
 ) -> None:
     """Write ``document`` to ``path`` as a PNG image."""
     target = Path(path)
@@ -95,5 +100,6 @@ def export_png(
             dark=dark,
             padding=padding,
             assets=assets,
+            corner_radius=corner_radius,
         )
     )

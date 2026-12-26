@@ -1,5 +1,17 @@
 # Chalkboard Release Notes
 
+## v2.2.0 — Dock Redesign & Rounded Shapes (2026-12-26)
+
+Visual polish release introducing a modern icon dock, quick-view navigation popover, status pill, and configurable rounded shape corners.
+
+### Highlights
+- **Grouped Icon Tool Dock:** Replaced text labels with 4 logical groups (**Select**, **Shapes**, **Ink**, **Content**), custom 18×18 Cairo symbolic vector icons, corner shortcut key badges (`V`–`F`), frosted pill styling, and a tighter compact breakpoint (`900px`).
+- **Zoom & View Popover:** Clicking the zoom percentage opens quick actions for **Zoom In (`Ctrl+=`)**, **Zoom Out (`Ctrl+-`)**, **Reset to 100% (`Ctrl+0`)**, **Zoom to Fit (`Ctrl+1`)**, and **Zoom to Selection (`Ctrl+2`)**.
+- **Minimal Status Pill:** Subtle bottom-right chip showing `Empty` / `N objects` / `N selected` (click to zoom to selection or fit all objects).
+- **Rounded Shapes & Corner Radius Preference:** Subtle rounded corners on rectangles, diamonds, frames, and sticky notes across canvas, PNG, and SVG exports, with a new **Corner Radius** control in **Preferences (`Ctrl+,`)** clamped safely to **0–16 px** (default `8 px`) and per-shape proportional bounds so small shapes never distort.
+
+---
+
 ## v2.1.0 — Quality, Reliability & Distribution (2026-12-26)
 
 Stability, data-safety, and distribution release focused on making Chalkboard more dependable to build, package, and use across Linux desktops.

@@ -152,6 +152,7 @@ def _shape_to_svg(
     dark: bool = False,
     transparent: bool = False,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = 8.0,
 ) -> str:
     stroke = _stroke_color(shape.style.stroke, dark)
     fill = _fill_color(shape.style.fill)
@@ -283,7 +284,7 @@ def _shape_to_svg(
 
     if shape.type == ShapeType.FRAME:
         title = escape(shape.text or 'Frame')
-        frame_r = min(10.0, w * 0.2, h * 0.2)
+        frame_r = min(corner_radius * 1.25, w * 0.2, h * 0.2)
         return (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
             f' rx="{frame_r:.2f}" ry="{frame_r:.2f}"'
@@ -294,7 +295,7 @@ def _shape_to_svg(
 
     if shape.type == ShapeType.NOTE:
         note_fill = fill if fill != 'none' else '#fff3a0'
-        note_r = min(6.0, w * 0.15, h * 0.15)
+        note_r = min(corner_radius * 0.75, w * 0.15, h * 0.15)
         body = (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
             f' rx="{note_r:.2f}" ry="{note_r:.2f}"'
@@ -305,7 +306,7 @@ def _shape_to_svg(
         return body
 
     if shape.type == ShapeType.RECTANGLE:
-        rect_r = min(8.0, w * 0.2, h * 0.2)
+        rect_r = min(corner_radius, w * 0.2, h * 0.2)
         body = (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
             f' rx="{rect_r:.2f}" ry="{rect_r:.2f}"{common} />'
@@ -321,7 +322,7 @@ def _shape_to_svg(
         mx = x1 + w / 2.0
         my = y1 + h / 2.0
         pts = [(mx, y1), (x2, my), (mx, y2), (x1, my)]
-        diam_r = min(10.0, w * 0.12, h * 0.12)
+        diam_r = min(corner_radius * 1.25, w * 0.12, h * 0.12)
         segs = []
         for i in range(4):
             prev_pt = pts[(i - 1) % 4]
@@ -353,6 +354,7 @@ def export_svg_string(
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = 8.0,
 ) -> str:
     """Render ``document`` as a standalone SVG XML string."""
     min_x, min_y, max_x, max_y = compute_export_bounds(document.shapes, padding=padding)
@@ -375,7 +377,13 @@ def export_svg_string(
         )
 
     for shape in document.shapes:
-        svg_shape = _shape_to_svg(shape, dark=dark, transparent=transparent, assets=assets)
+        svg_shape = _shape_to_svg(
+            shape,
+            dark=dark,
+            transparent=transparent,
+            assets=assets,
+            corner_radius=corner_radius,
+        )
         if svg_shape:
             lines.append(svg_shape)
 
@@ -391,6 +399,7 @@ def export_svg(
     dark: bool = False,
     padding: float = DEFAULT_EXPORT_PADDING,
     assets: dict[str, bytes] | None = None,
+    corner_radius: float = 8.0,
 ) -> None:
     """Write ``document`` to ``path`` as an SVG file."""
     target = Path(path)
@@ -402,6 +411,7 @@ def export_svg(
             dark=dark,
             padding=padding,
             assets=assets,
+            corner_radius=corner_radius,
         ),
         encoding='utf-8',
     )
