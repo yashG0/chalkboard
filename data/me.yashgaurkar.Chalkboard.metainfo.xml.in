@@ -14,7 +14,9 @@
     <name>Yash Gaurkar</name>
   </developer>
 
-  <url type="homepage">https://github.com/yashgaurkar/chalkboard</url>
+  <url type="homepage">https://github.com/yashG0/chalkboard</url>
+  <url type="vcs-browser">https://github.com/yashG0/chalkboard</url>
+  <url type="bugtracker">https://github.com/yashG0/chalkboard/issues</url>
 
   <translation type="gettext">chalkboard</translation>
   <launchable type="desktop-id">me.yashgaurkar.Chalkboard.desktop</launchable>
