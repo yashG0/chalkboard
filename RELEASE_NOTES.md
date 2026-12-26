@@ -1,5 +1,17 @@
 # Chalkboard Release Notes
 
+## v2.3.0 — UI Refinements (2026-12-26)
+
+Refinement release making the workspace more flexible, visually cohesive across light and dark modes, and easier to navigate.
+
+### Highlights
+- **Repositionable & Collapsible Inspector:** Drag the inspector by its new slim header bar anywhere inside the canvas with automatic viewport clamping on resize, or fold it down to a single compact header strip without losing its position or state.
+- **Optional Page / Frame Mode:** Toggle a subtle centered sheet boundary (`16:9 Slide`, `A4 Landscape`, `A4 Portrait`, or `Square`) in **Preferences (`Ctrl+,`)**. Off by default so the unlimited canvas remains unchanged; strictly visual with zero impact on drawing, hit-testing, or objects outside the page.
+- **Dark & Light Theme Consistency:** Centralized shared canvas, stroke, note, and fallback-accent color tokens in `core/style.py`; unified the inspector with the frosted `.chalkboard-dock` surface; made SVG Frame exports dark-mode aware; and continued following the live GNOME system accent color across GTK4/Libadwaita.
+- **About Dialog:** Added a clickable **GitHub Repository** link (`https://github.com/yashG0/chalkboard`) alongside the existing website, issue tracker, author, icon, and GPL-3.0 license.
+
+---
+
 ## v2.2.0 — Dock Redesign & Rounded Shapes (2026-12-26)
 
 Visual polish release introducing a modern icon dock, quick-view navigation popover, status pill, and configurable rounded shape corners.

@@ -47,6 +47,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.3.0" date="2026-12-26">
+      <description translate="no">
+        <p>UI refinements release focused on flexibility, page framing, theme consistency, and the About dialog.</p>
+        <ul>
+          <li>Repositionable and collapsible properties inspector with viewport clamping on resize</li>
+          <li>Optional visual canvas page/frame mode (16:9 Slide, A4 Landscape/Portrait, Square) in Preferences</li>
+          <li>Consistent dark and light theme tokens across canvas, inspector, text overlay, PNG, and SVG exports</li>
+          <li>Added clickable GitHub Repository link to the About dialog</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-26">
       <description translate="no">
         <p>Redesigned bottom dock, rounded shapes, and customizable corner radius preference.</p>

@@ -66,14 +66,14 @@ flatpak run me.yashgaurkar.Chalkboard
 flatpak-builder --user --install --force-clean flatpak-build build-aux/me.yashgaurkar.Chalkboard.local.json
 
 # Or from a release bundle:
-flatpak install --user Chalkboard-2.2.0-x86_64.flatpak
+flatpak install --user Chalkboard-2.3.0-x86_64.flatpak
 flatpak run me.yashgaurkar.Chalkboard
 ```
 
 ### AppImage
 
 ```bash
-./Chalkboard-2.2.0-x86_64.AppImage
+./Chalkboard-2.3.0-x86_64.AppImage
 ```
 
 *(Uses the host system's Python 3, GTK 4, Libadwaita, Cairo, and Pango libraries. For a fully self-contained package, use Flatpak.)*
