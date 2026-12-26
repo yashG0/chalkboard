@@ -18,32 +18,33 @@
 
 ## Features
 
-- **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), floating zoom bar, and adaptive background grid.
-- **Drawing Tools:** Select (`V`), Rectangle (`R`), Ellipse (`O`), Diamond (`D`), Line (`L`), Arrow (`A`), Freehand Pen (`P`) with RDP simplification and smooth curves, Text (`T`) with inline editing & Pango rendering, and Eraser (`X`).
-- **Selection & Manipulation:** Click/Shift+click, marquee selection, move, 8-handle resize, rotation handle, keyboard nudging (Arrow / `Shift`+Arrow), and shape-to-shape arrow bindings.
-- **History & Clipboard:** Full undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`) with coalesced nudging and slider drags, copy/cut/paste/duplicate (`Ctrl+C/X/V/D`), and layer ordering (`Ctrl+]`/`Ctrl+[`, `Ctrl+Shift+]`/`Ctrl+Shift+[`).
-- **Styling:** Toggleable Style Inspector with stroke/fill swatches, stroke width, solid/dashed/dotted patterns, opacity, and layer order controls.
-- **Documents & Recovery:** Versioned JSON format (`.chalkboard.json`), atomic saves, New/Open/Save/Save As (`Ctrl+N/O/S/Shift+S`), dirty-state prompts, and 30-second automatic crash recovery.
-- **Export:** Standalone SVG and PNG (`1×`/`2×`/`3×`) export with optional transparent background, plus **Copy as PNG** to clipboard (`Ctrl+E` for export dialog).
-- **GNOME Integration:** Light/Dark/System theme switcher, toast notifications, keyboard shortcuts dialog (`Ctrl+?`), native `Gtk.FileDialog` portals, and Flatpak packaging.
+- **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), animated zoom-to-fit (`Ctrl+1`) / zoom-to-selection (`Ctrl+2`), floating zoom bar, edge autoscroll, and adaptive grid.
+- **Drawing Tools (Floating Pill Toolbar):** Select (`V`), Rectangle (`R`), Ellipse (`O`), Diamond (`D`), Line (`L`), Curved Arrow (`A`) with border anchoring, binding previews & labels, Freehand Pen (`P`) with stylus pressure (`Gtk.GestureStylus`), Highlighter (`H`), Text (`T`), Frame (`F`), Sticky Note (`N`), and Eraser (`X`) with fading trail and batched undo.
+- **Inline Multi-Line Shape Text:** Double-click inside any rectangle, ellipse, or diamond (filled or unfilled) to type directly inside it with live wrapping, auto-growing height, `Enter` newlines, `Esc`/click-outside commit, single-step undo, and multi-line SVG export.
+- **Selection, Snapping & Organization:** Drag anywhere inside shapes or bounds, `Shift` constrain, `Alt`-drag duplicate, `Esc` gesture cancel, Tool Lock (`Q`), live snap guides (`Ctrl` to bypass), align/distribute, grouping (`Ctrl+G`/`Ctrl+Shift+G`), locking (`Ctrl+Shift+L`), 8-handle resize, rotation, and nudging.
+- **Visual Style & Performance:** Toggleable Style Inspector with cohesive palettes, stroke width/style/opacity, deterministic hand-drawn sketchy mode with saved seed, and per-shape render cache (**p95 = 4.99 ms** panning 2,000 shapes).
+- **Documents & Recovery:** `.chalk` ZIP container with content-addressed deduplicated PNG assets (backward-compatible with `.chalkboard.json`), image/text drag-and-drop & clipboard paste, Open from Files, `Gtk.RecentManager`, atomic saves, and 30-second automatic recovery.
+- **Export & GNOME Integration:** SVG and PNG (`1×`/`2×`/`3×`) export with transparent backgrounds, Copy Selection as PNG/SVG, Light/Dark/System theme switcher, toast notifications, shortcuts dialog (`Ctrl+?`), and Flatpak packaging.
 
 ## Keyboard Shortcuts
 
 | Action | Shortcut |
 |---|---|
 | Select / Rect / Ellipse / Diamond / Line | `V` / `R` / `O` / `D` / `L` |
-| Arrow / Freehand Pen / Text / Eraser | `A` / `P` / `T` / `X` |
-| Pan canvas | Middle-drag or `Space`+drag |
-| Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Arrow / Pen / Highlighter / Text | `A` / `P` / `H` / `T` |
+| Frame / Sticky Note / Eraser / Tool Lock | `F` / `N` / `X` / `Q` |
+| Edit text inside shape or on canvas | Double-click (`Enter` newline, `Esc` finish) |
+| Pan canvas / Cancel gesture | Middle-drag or `Space`+drag / `Esc` |
+| Zoom in / out / reset / fit / selection | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
-| Copy / Cut / Paste / Duplicate | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+D` |
+| Copy / Cut / Paste / Duplicate | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+D` (`Alt`+drag) |
+| Group / Ungroup / Lock / Unlock | `Ctrl+G` / `Ctrl+Shift+G` / `Ctrl+Shift+L` |
 | Select All / Delete | `Ctrl+A` / `Delete` |
 | Nudge / Large Nudge | Arrow keys / `Shift`+Arrow |
 | Bring Forward / Front | `Ctrl+]` / `Ctrl+Shift+]` |
 | Send Backward / Back | `Ctrl+[` / `Ctrl+Shift+[` |
 | New / Open / Save / Save As | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` |
-| Export Dialog | `Ctrl+E` |
-| Shortcuts Dialog / Quit | `Ctrl+?` / `Ctrl+Q` |
+| Export Dialog / Shortcuts / Quit | `Ctrl+E` / `Ctrl+?` / `Ctrl+Q` |
 
 ## Build & Run
 

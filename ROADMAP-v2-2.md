@@ -83,7 +83,7 @@ Native feel is hard to retrofit.
 
 ## Phase 18 — Stable (v2.0.0)
 
-- [ ] Fix release blockers.
+- [x] Fix release blockers.
 - [ ] Publish the Flatpak, screenshots and short demo.
 
 ---
