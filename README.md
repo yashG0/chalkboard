@@ -18,13 +18,14 @@
 
 ## Features
 
-- **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), animated zoom-to-fit (`Ctrl+1`) / zoom-to-selection (`Ctrl+2`), floating zoom bar, edge autoscroll, and adaptive grid.
-- **Drawing Tools (Floating Pill Toolbar):** Select (`V`), Rectangle (`R`), Ellipse (`O`), Diamond (`D`), Line (`L`), Curved Arrow (`A`) with border anchoring, binding previews & labels, Freehand Pen (`P`) with stylus pressure (`Gtk.GestureStylus`), Highlighter (`H`), Text (`T`), Frame (`F`), Sticky Note (`N`), and Eraser (`X`) with fading trail and batched undo.
-- **Inline Multi-Line Shape Text:** Double-click inside any rectangle, ellipse, or diamond (filled or unfilled) to type directly inside it with live wrapping, auto-growing height, `Enter` newlines, `Esc`/click-outside commit, single-step undo, and multi-line SVG export.
-- **Selection, Snapping & Organization:** Drag anywhere inside shapes or bounds, `Shift` constrain, `Alt`-drag duplicate, `Esc` gesture cancel, Tool Lock (`Q`), live snap guides (`Ctrl` to bypass), align/distribute, grouping (`Ctrl+G`/`Ctrl+Shift+G`), locking (`Ctrl+Shift+L`), 8-handle resize, rotation, and nudging.
-- **Visual Style & Performance:** Toggleable Style Inspector with cohesive palettes, stroke width/style/opacity, deterministic hand-drawn sketchy mode with saved seed, and per-shape render cache (**p95 = 4.99 ms** panning 2,000 shapes).
-- **Documents & Recovery:** `.chalk` ZIP container with content-addressed deduplicated PNG assets (backward-compatible with `.chalkboard.json`), image/text drag-and-drop & clipboard paste, Open from Files, `Gtk.RecentManager`, atomic saves, and 30-second automatic recovery.
-- **Export & GNOME Integration:** SVG and PNG (`1×`/`2×`/`3×`) export with transparent backgrounds, Copy Selection as PNG/SVG, Light/Dark/System theme switcher, toast notifications, shortcuts dialog (`Ctrl+?`), and Flatpak packaging.
+- **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), animated zoom-to-fit (`Ctrl+1`) / zoom-to-selection (`Ctrl+2`), floating zoom bar, edge autoscroll, exact launch centering, and neutral grey origin axes.
+- **Drawing Tools (Responsive Floating Toolbar):** Select (`V`), Rectangle (`R`), Ellipse (`O`), Diamond (`D`), Line (`L`), Curved Arrow (`A`) with border anchoring & binding previews, Freehand Pen (`P`) with stylus pressure (`Gtk.GestureStylus`), Highlighter (`H`), Text (`T`), Frame (`F`), Sticky Note (`N`), and Eraser (`X`) with fading trail and batched undo. The toolbar scrolls cleanly on narrow windows and lifts the zoom bar above it via `Adw.Breakpoint`.
+- **Inline Multi-Line Text & Line Labels:** Double-click inside any rectangle, ellipse, diamond, note, frame title, or line/arrow (straight or curved) to edit live with a multi-line `Gtk.TextView`. Line/arrow labels sit dead-center with a transparent stroke cutout so the grid shows right through. Pango measures exact wrapped height (including wide letters and Devanagari/Hindi) and auto-grows boxes. Resizing standalone text scales font size from corners and wraps from side handles.
+- **Text Options:** Choose **Sans / Serif / Mono**, **S / M / L / XL**, and **Left / Center / Right** alignment from the Style Inspector without closing the active editor; choices apply as one undo step and are remembered for new shapes. Matches across editor, canvas, PNG, and SVG exports.
+- **Selection, Snapping & Organization:** Drag anywhere inside filled or unfilled shapes, `Shift` constrain, `Alt`-drag duplicate, `Esc` gesture cancel, Tool Lock (`Q`), live snap guides (`Ctrl` to bypass), align/distribute (keeping bound arrows attached to their shapes), grouping (`Ctrl+G`/`Ctrl+Shift+G`), locking (`Ctrl+Shift+L`), 8-handle resize, rotation, and nudging.
+- **Visual Style & GNOME Integration:** Follows your live **GNOME system accent color** across selection overlays, handles, swatch rings, toolbar, and inspector controls. On-demand contextual Style Inspector (hidden by default; `Esc` or clicking blank canvas dismisses it; theme-accurate swatches; symbolic align/distribute icons). Single-stroke organic **Sketchy** mode with saved seed, plus a per-shape render cache (**p95 = 4.99 ms** panning 2,000 shapes).
+- **Preferences (`Ctrl+,`):** Native Libadwaita dialog for Color Scheme (Follow System / Light / Dark) and Canvas Background (**Grid**, **Dots**, or **Solid (No Grid)**) plus Show Origin Axes, saved automatically to `$XDG_CONFIG_HOME/chalkboard/preferences.json`.
+- **Documents, Export & Recovery:** `.chalk` ZIP container with content-addressed deduplicated PNG assets (backward-compatible with `.chalkboard.json`), image/text drag-and-drop & smart clipboard paste, Open from Files, `Gtk.RecentManager`, atomic saves, 30-second automatic recovery, SVG/PNG (`1×`/`2×`/`3×`) export with transparent backgrounds, and Wayland-compatible Copy as PNG / Copy Selection as PNG & SVG.
 
 ## Keyboard Shortcuts
 
@@ -33,8 +34,8 @@
 | Select / Rect / Ellipse / Diamond / Line | `V` / `R` / `O` / `D` / `L` |
 | Arrow / Pen / Highlighter / Text | `A` / `P` / `H` / `T` |
 | Frame / Sticky Note / Eraser / Tool Lock | `F` / `N` / `X` / `Q` |
-| Edit text inside shape or on canvas | Double-click (`Enter` newline, `Esc` finish) |
-| Pan canvas / Cancel gesture | Middle-drag or `Space`+drag / `Esc` |
+| Edit text inside shape, line, arrow, or frame | Double-click (`Enter` newline, `Esc` finish) |
+| Pan canvas / Cancel gesture or close Inspector | Middle-drag or `Space`+drag / `Esc` |
 | Zoom in / out / reset / fit / selection | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 | Copy / Cut / Paste / Duplicate | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+D` (`Alt`+drag) |
@@ -44,9 +45,29 @@
 | Bring Forward / Front | `Ctrl+]` / `Ctrl+Shift+]` |
 | Send Backward / Back | `Ctrl+[` / `Ctrl+Shift+[` |
 | New / Open / Save / Save As | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` |
-| Export Dialog / Shortcuts / Quit | `Ctrl+E` / `Ctrl+?` / `Ctrl+Q` |
+| Export Dialog / Preferences / Shortcuts / Quit | `Ctrl+E` / `Ctrl+,` / `Ctrl+?` / `Ctrl+Q` |
 
 ## Build & Run
+
+### Flatpak
+
+```bash
+# From source:
+flatpak-builder --user --install --force-clean flatpak-build me.yashgaurkar.Chalkboard.json
+flatpak run me.yashgaurkar.Chalkboard
+
+# Or from the release bundle:
+flatpak install --user dist/Chalkboard-2.0.0-x86_64.flatpak
+flatpak run me.yashgaurkar.Chalkboard
+```
+
+### AppImage
+
+```bash
+./dist/Chalkboard-2.0.0-x86_64.AppImage
+```
+
+*(Uses the host system's Python 3, GTK 4, Libadwaita, Cairo, and Pango libraries. For a fully self-contained package, use Flatpak.)*
 
 ### Meson (local prefix)
 
@@ -54,13 +75,6 @@
 meson setup builddir --prefix="$PWD/builddir/_install"
 meson compile -C builddir && meson install -C builddir
 ./builddir/_install/bin/chalkboard
-```
-
-### Flatpak
-
-```bash
-flatpak-builder --user --install --force-clean flatpak-build me.yashgaurkar.Chalkboard.json
-flatpak run me.yashgaurkar.Chalkboard
 ```
 
 ### Tests
@@ -71,13 +85,17 @@ meson test -C builddir --print-errorlogs
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
+## Documentation
+
+- [Release Notes](RELEASE_NOTES.md)
+- [Project Docs & Roadmaps](docs/)
+
 ## Known Limitations
 
-- Single-line inline text editor (`Gtk.Entry`); multi-line editing and custom font families are post-1.0 candidates.
-- Arrow bindings attach to shape centers rather than perimeter anchors.
-- Clipboard copy/paste of shapes is currently in-app only; **Copy as PNG** uses the system clipboard.
-- Spatial indexing is not yet enabled; very large boards (thousands of shapes) have not been benchmarked.
-- Flathub submission is pending final review.
+- The AppImage bundles Chalkboard's code and assets only (relies on host Python 3, GTK 4, and Libadwaita).
+- Shape-to-shape copy/paste is in-app; **Copy as PNG**, **Copy Selection as PNG**, and **Copy Selection as SVG** use the system clipboard.
+- Real-input GUI regression tests in `tests/test_text_interaction_gui.py` require `Xvfb` and skip when it is not installed.
+- Drawing-tablet hardware stylus testing and Flathub submission are still pending.
 
 ## License
 
