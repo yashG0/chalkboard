@@ -2,6 +2,16 @@
 
 A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.
 
+## Screenshots
+
+| Dark Theme | Light Theme |
+|---|---|
+| ![Chalkboard dark theme with Style Inspector](data/screenshots/inspector-dark.png) | ![Chalkboard light theme with Style Inspector](data/screenshots/inspector-light.png) |
+
+| Shape Selection & Handles | Infinite Canvas & Grid |
+|---|---|
+| ![Drawing shapes with resize and rotation handles](data/screenshots/selection-dark.png) | ![Clean infinite canvas with adaptive grid](data/screenshots/canvas-dark.png) |
+
 ## Features
 
 - **Infinite Canvas:** Smooth pan (middle-drag, `Space`+drag, two-finger scroll), cursor-anchored zoom (`Ctrl`+scroll, pinch, `Ctrl+=`/`Ctrl+-`/`Ctrl+0`), floating zoom bar, and adaptive background grid.
@@ -62,7 +72,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 - Arrow bindings attach to shape centers rather than perimeter anchors.
 - Clipboard copy/paste of shapes is currently in-app only; **Copy as PNG** uses the system clipboard.
 - Spatial indexing is not yet enabled; very large boards (thousands of shapes) have not been benchmarked.
-- Automated screenshots and Flathub submission metadata are pending final `v1.0.0` preparation.
+- Flathub submission is pending final review.
 
 ## License
 
