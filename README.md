@@ -70,6 +70,12 @@ flatpak install --user Chalkboard-2.3.0-x86_64.flatpak
 flatpak run me.yashgaurkar.Chalkboard
 ```
 
+### Debian / Ubuntu / Linux Mint (`.deb`)
+
+```bash
+sudo apt install ./chalkboard_2.3.0_all.deb
+```
+
 ### AppImage
 
 ```bash
@@ -77,6 +83,17 @@ flatpak run me.yashgaurkar.Chalkboard
 ```
 
 *(Uses the host system's Python 3, GTK 4, Libadwaita, Cairo, and Pango libraries. For a fully self-contained package, use Flatpak.)*
+
+### Arch Linux / CachyOS (`PKGBUILD`)
+
+```bash
+cd packaging/aur
+makepkg -si
+```
+
+### Fedora (`RPM spec`)
+
+A Fedora Copr-ready spec file is available at [`packaging/rpm/chalkboard.spec`](packaging/rpm/chalkboard.spec).
 
 ### Meson (local prefix)
 
