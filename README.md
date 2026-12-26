@@ -6,6 +6,12 @@
 
 <p align="center">A lightweight, native infinite whiteboard for GNOME built with Python, GTK4, and Libadwaita.</p>
 
+<p align="center">
+  <a href="https://chalkboard.yashgaurkar.me/">Website</a> ·
+  <a href="https://github.com/yashG0/chalkboard/releases">Releases</a> ·
+  <a href="https://github.com/yashG0/chalkboard/issues">Report a Bug</a>
+</p>
+
 ## Screenshots
 
 | Dark Theme | Light Theme |

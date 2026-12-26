@@ -108,7 +108,7 @@ class ChalkboardApplication(Adw.Application):
             translator_credits=_('translator-credits'),
             developers=['Yash Gaurkar'],
             copyright='© 2026 Yash Gaurkar',
-            website='https://github.com/yashG0/chalkboard',
+            website='https://chalkboard.yashgaurkar.me/',
             issue_url='https://github.com/yashG0/chalkboard/issues',
             license_type=Gtk.License.GPL_3_0,
         )
