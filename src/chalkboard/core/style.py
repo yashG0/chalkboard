@@ -2,6 +2,7 @@
 """GTK-independent shape styling and color parsing."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from .math import clamp
 
@@ -9,6 +10,14 @@ DEFAULT_STROKE = '#222222'
 DEFAULT_FILL = 'transparent'
 DEFAULT_STROKE_WIDTH = 2.0
 DEFAULT_OPACITY = 1.0
+
+
+class StrokeStyle(StrEnum):
+    """Supported stroke dash patterns."""
+
+    SOLID = 'solid'
+    DASHED = 'dashed'
+    DOTTED = 'dotted'
 
 
 def parse_hex_color(color: str | None) -> tuple[float, float, float, float] | None:
@@ -55,10 +64,12 @@ class Style:
     fill: str = DEFAULT_FILL
     stroke_width: float = DEFAULT_STROKE_WIDTH
     opacity: float = DEFAULT_OPACITY
+    stroke_style: StrokeStyle = StrokeStyle.SOLID
 
     def __post_init__(self) -> None:
         self.stroke_width = max(0.0, float(self.stroke_width))
         self.opacity = clamp(float(self.opacity), 0.0, 1.0)
+        self.stroke_style = StrokeStyle(self.stroke_style)
 
     def copy(self) -> 'Style':
         """Return a shallow copy of this style."""
@@ -67,6 +78,7 @@ class Style:
             fill=self.fill,
             stroke_width=self.stroke_width,
             opacity=self.opacity,
+            stroke_style=self.stroke_style,
         )
 
     def to_dict(self) -> dict:
@@ -75,6 +87,7 @@ class Style:
             'fill': self.fill,
             'stroke_width': self.stroke_width,
             'opacity': self.opacity,
+            'stroke_style': self.stroke_style.value,
         }
 
     @classmethod
@@ -84,4 +97,5 @@ class Style:
             fill=data.get('fill', DEFAULT_FILL),
             stroke_width=data.get('stroke_width', DEFAULT_STROKE_WIDTH),
             opacity=data.get('opacity', DEFAULT_OPACITY),
+            stroke_style=data.get('stroke_style', StrokeStyle.SOLID),
         )

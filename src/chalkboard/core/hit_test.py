@@ -27,7 +27,7 @@ def point_in_shape(
     lx, ly = rotate_point(wx, wy, cx, cy, -shape.rotation)
     tol = tolerance + shape.style.stroke_width / 2.0
 
-    if shape.type == ShapeType.LINE:
+    if shape.type in (ShapeType.LINE, ShapeType.ARROW):
         dist = distance_to_segment(
             lx,
             ly,
@@ -38,8 +38,22 @@ def point_in_shape(
         )
         return dist <= tol
 
+    if shape.type == ShapeType.FREEHAND:
+        pts = shape.world_points()
+        if len(pts) < 2:
+            return False
+        for i in range(len(pts) - 1):
+            ax, ay = pts[i]
+            bx, by = pts[i + 1]
+            if distance_to_segment(lx, ly, ax, ay, bx, by) <= tol:
+                return True
+        return False
+
     x1, y1, x2, y2 = shape.normalized_bounds()
     filled = _has_fill(shape)
+
+    if shape.type == ShapeType.TEXT:
+        return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
 
     if shape.type == ShapeType.RECTANGLE:
         in_outer = (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)

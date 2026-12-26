@@ -14,12 +14,23 @@ class Tool(StrEnum):
     ELLIPSE = 'ellipse'
     DIAMOND = 'diamond'
     LINE = 'line'
+    ARROW = 'arrow'
+    FREEHAND = 'freehand'
+    TEXT = 'text'
+    ERASER = 'eraser'
 
     @property
     def is_shape_tool(self) -> bool:
-        return self != Tool.SELECT
+        return self in (
+            Tool.RECTANGLE,
+            Tool.ELLIPSE,
+            Tool.DIAMOND,
+            Tool.LINE,
+            Tool.ARROW,
+            Tool.FREEHAND,
+        )
 
     def to_shape_type(self) -> ShapeType:
-        if not self.is_shape_tool:
+        if self in (Tool.SELECT, Tool.ERASER):
             raise ValueError(f'{self!r} is not a shape creation tool')
         return ShapeType(self.value)

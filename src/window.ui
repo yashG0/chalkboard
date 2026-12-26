@@ -4,8 +4,8 @@
   <requires lib="Adw" version="1.0"/>
   <template class="ChalkboardWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Chalkboard</property>
-    <property name="default-width">1000</property>
-    <property name="default-height">700</property>
+    <property name="default-width">1120</property>
+    <property name="default-height">720</property>
     <property name="content">
       <object class="AdwToolbarView">
         <child type="top">
@@ -64,6 +64,34 @@
                     <property name="group">tool_select</property>
                   </object>
                 </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_arrow">
+                    <property name="label" translatable="yes">Arrow</property>
+                    <property name="tooltip-text" translatable="yes">Arrow (A)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_freehand">
+                    <property name="label" translatable="yes">Pen</property>
+                    <property name="tooltip-text" translatable="yes">Freehand (P)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_text">
+                    <property name="label" translatable="yes">Text</property>
+                    <property name="tooltip-text" translatable="yes">Text (T)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="tool_eraser">
+                    <property name="label" translatable="yes">Eraser</property>
+                    <property name="tooltip-text" translatable="yes">Eraser (X)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
               </object>
             </child>
             <child type="end">
@@ -87,7 +115,7 @@
           </object>
         </child>
         <property name="content">
-          <object class="GtkBox" id="canvas_container">
+          <object class="GtkOverlay" id="canvas_overlay">
             <property name="hexpand">True</property>
             <property name="vexpand">True</property>
           </object>

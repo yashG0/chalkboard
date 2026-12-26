@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Cairo-based scene renderer for shapes, selection overlays, and grid."""
+"""Cairo + Pango scene renderer for shapes, selection overlays, and grid."""
 
 import math
 
 import cairo
 
+try:
+    import gi
+
+    gi.require_version('Pango', '1.0')
+    gi.require_version('PangoCairo', '1.0')
+    from gi.repository import Pango, PangoCairo
+
+    _HAS_PANGO = True
+except Exception:
+    _HAS_PANGO = False
+
 from ..core.camera import Camera
+from ..core.freehand import smooth_midpoint_curves
 from ..core.geometry import combined_bounds, shape_center
 from ..core.hit_test import HANDLE_NAMES, ROTATE_HANDLE, selection_handles
 from ..core.shape import Shape, ShapeType
-from ..core.style import parse_hex_color
+from ..core.style import StrokeStyle, parse_hex_color
 from .grid import draw_grid
 
 _DEFAULT_DARK_STROKE = (0.94, 0.94, 0.95, 1.0)
@@ -23,6 +35,80 @@ def _resolve_stroke_rgba(color: str | None, dark: bool) -> tuple[float, float, f
     if color is not None and dark and color.strip().lower() in _DEFAULT_LIGHT_HEX:
         return _DEFAULT_DARK_STROKE
     return parse_hex_color(color)
+
+
+def _apply_stroke_style(cr: cairo.Context, stroke_style: StrokeStyle, stroke_width: float) -> None:
+    w = max(1.0, stroke_width)
+    if stroke_style == StrokeStyle.DASHED:
+        cr.set_dash([w * 4.0, w * 2.5])
+    elif stroke_style == StrokeStyle.DOTTED:
+        cr.set_dash([0.01, w * 2.2])
+    else:
+        cr.set_dash([])
+
+
+def _draw_arrowhead(
+    cr: cairo.Context,
+    tip_x: float,
+    tip_y: float,
+    from_x: float,
+    from_y: float,
+    stroke_width: float,
+) -> None:
+    angle = math.atan2(tip_y - from_y, tip_x - from_x)
+    length = max(10.0, stroke_width * 4.2)
+    spread = math.radians(27.0)
+    ax = tip_x - length * math.cos(angle - spread)
+    ay = tip_y - length * math.sin(angle - spread)
+    bx = tip_x - length * math.cos(angle + spread)
+    by = tip_y - length * math.sin(angle + spread)
+    cr.set_dash([])
+    cr.move_to(ax, ay)
+    cr.line_to(tip_x, tip_y)
+    cr.line_to(bx, by)
+    cr.stroke()
+
+
+def _draw_freehand(cr: cairo.Context, shape: Shape) -> None:
+    pts = shape.world_points()
+    if len(pts) < 2:
+        return
+    cr.move_to(*pts[0])
+    cur_x, cur_y = pts[0]
+    for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
+        # Convert quadratic Bezier (cur, ctrl, end) to cubic Bezier for Cairo
+        c1x = cur_x + (2.0 / 3.0) * (cx - cur_x)
+        c1y = cur_y + (2.0 / 3.0) * (cy - cur_y)
+        c2x = ex + (2.0 / 3.0) * (cx - ex)
+        c2y = ey + (2.0 / 3.0) * (cy - ey)
+        cr.curve_to(c1x, c1y, c2x, c2y, ex, ey)
+        cur_x, cur_y = ex, ey
+
+
+def _draw_text(
+    cr: cairo.Context,
+    shape: Shape,
+    stroke_rgba: tuple[float, float, float, float] | None,
+    opacity: float,
+) -> None:
+    if not shape.text or stroke_rgba is None:
+        return
+    r, g, b, a = stroke_rgba
+    cr.set_source_rgba(r, g, b, a * opacity)
+
+    if _HAS_PANGO:
+        layout = PangoCairo.create_layout(cr)
+        font_desc = Pango.FontDescription.from_string(f'Sans {int(round(shape.font_size))}')
+        layout.set_font_description(font_desc)
+        layout.set_text(shape.text, -1)
+        cr.move_to(shape.x, shape.y)
+        PangoCairo.show_layout(cr, layout)
+    else:
+        cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(shape.font_size)
+        for idx, line in enumerate(shape.text.splitlines()):
+            cr.move_to(shape.x, shape.y + shape.font_size * (idx + 1))
+            cr.show_text(line)
 
 
 def draw_shape(
@@ -50,13 +136,34 @@ def draw_shape(
     cr.set_line_width(shape.style.stroke_width)
     cr.set_line_join(cairo.LINE_JOIN_ROUND)
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    _apply_stroke_style(cr, shape.style.stroke_style, shape.style.stroke_width)
 
-    if shape.type == ShapeType.LINE:
-        cr.move_to(shape.x, shape.y)
-        cr.line_to(shape.x + shape.width, shape.y + shape.height)
+    if shape.type == ShapeType.TEXT:
+        _draw_text(cr, shape, stroke_rgba, opacity)
+        cr.restore()
+        return
+
+    if shape.type in (ShapeType.LINE, ShapeType.ARROW):
+        x1, y1 = shape.x, shape.y
+        x2, y2 = shape.x + shape.width, shape.y + shape.height
         if stroke_rgba is not None and shape.style.stroke_width > 0:
             r, g, b, a = stroke_rgba
             cr.set_source_rgba(r, g, b, a * opacity)
+            cr.move_to(x1, y1)
+            cr.line_to(x2, y2)
+            cr.stroke()
+            if shape.end_arrow == 'arrow':
+                _draw_arrowhead(cr, x2, y2, x1, y1, shape.style.stroke_width)
+            if shape.start_arrow == 'arrow':
+                _draw_arrowhead(cr, x1, y1, x2, y2, shape.style.stroke_width)
+        cr.restore()
+        return
+
+    if shape.type == ShapeType.FREEHAND:
+        if stroke_rgba is not None and shape.style.stroke_width > 0:
+            r, g, b, a = stroke_rgba
+            cr.set_source_rgba(r, g, b, a * opacity)
+            _draw_freehand(cr, shape)
             cr.stroke()
         cr.restore()
         return
@@ -153,14 +260,12 @@ def draw_selection_overlay(
         n_pos = handles['n']
         rot_pos = handles[ROTATE_HANDLE]
 
-        # Stem connecting top-center to rotation handle
         cr.set_source_rgba(*_SELECTION_COLOR)
         cr.set_line_width(line_w)
         cr.move_to(*n_pos)
         cr.line_to(*rot_pos)
         cr.stroke()
 
-        # Resize square handles
         half = (_HANDLE_SIZE_PX / 2.0) * inv_zoom
         handle_fill = (0.15, 0.15, 0.16, 1.0) if dark else (1.0, 1.0, 1.0, 1.0)
         for name in HANDLE_NAMES:
@@ -172,7 +277,6 @@ def draw_selection_overlay(
             cr.set_line_width(line_w)
             cr.stroke()
 
-        # Rotation circular handle
         rx, ry = rot_pos
         cr.arc(rx, ry, half * 1.1, 0.0, 2.0 * math.pi)
         cr.set_source_rgba(*handle_fill)

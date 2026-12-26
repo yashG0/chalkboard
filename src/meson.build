@@ -40,6 +40,7 @@ chalkboard_core_sources = [
   'chalkboard/core/__init__.py',
   'chalkboard/core/camera.py',
   'chalkboard/core/document.py',
+  'chalkboard/core/freehand.py',
   'chalkboard/core/geometry.py',
   'chalkboard/core/history.py',
   'chalkboard/core/hit_test.py',
@@ -54,6 +55,7 @@ chalkboard_canvas_sources = [
   'chalkboard/canvas/__init__.py',
   'chalkboard/canvas/grid.py',
   'chalkboard/canvas/renderer.py',
+  'chalkboard/canvas/text_overlay.py',
   'chalkboard/canvas/tools.py',
   'chalkboard/canvas/widget.py',
 ]

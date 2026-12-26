@@ -165,19 +165,19 @@ Users can safely edit their boards and reverse previous operations.
 
 ### Tasks
 
-- [ ] Implement arrow drawing.
-- [ ] Support arrow endpoints.
-- [ ] Add freehand drawing.
-- [ ] Implement freehand stroke smoothing.
-- [ ] Add eraser functionality.
-- [ ] Implement text objects.
-- [ ] Add inline text editing.
-- [ ] Integrate Pango text rendering.
-- [ ] Implement shape-to-shape arrow bindings.
-- [ ] Add stroke styles.
-- [ ] Add opacity controls.
-- [ ] Implement layer ordering.
-- [ ] Improve drawing interaction feedback.
+- [x] Implement arrow drawing.
+- [x] Support arrow endpoints.
+- [x] Add freehand drawing.
+- [x] Implement freehand stroke smoothing.
+- [x] Add eraser functionality.
+- [x] Implement text objects.
+- [x] Add inline text editing.
+- [x] Integrate Pango text rendering.
+- [x] Implement shape-to-shape arrow bindings.
+- [x] Add stroke styles.
+- [x] Add opacity controls.
+- [x] Implement layer ordering.
+- [x] Improve drawing interaction feedback.
 
 ### Expected result
 
