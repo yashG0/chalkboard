@@ -4,8 +4,8 @@
   <requires lib="Adw" version="1.0"/>
   <template class="ChalkboardWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Chalkboard</property>
-    <property name="default-width">800</property>
-    <property name="default-height">600</property>
+    <property name="default-width">1000</property>
+    <property name="default-height">700</property>
     <property name="content">
       <object class="AdwToolbarView">
         <child type="top">
@@ -18,14 +18,22 @@
                 <property name="menu-model">primary_menu</property>
               </object>
             </child>
+            <child type="end">
+              <object class="GtkButton" id="zoom_button">
+                <property name="label">100%</property>
+                <property name="tooltip-text" translatable="yes">Reset View (Ctrl+0)</property>
+                <style>
+                  <class name="flat"/>
+                  <class name="numeric"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <property name="content">
-          <object class="GtkLabel" id="label">
-            <property name="label" translatable="yes">Hello, World!</property>
-            <style>
-              <class name="title-1"/>
-            </style>
+          <object class="GtkBox" id="canvas_container">
+            <property name="hexpand">True</property>
+            <property name="vexpand">True</property>
           </object>
         </property>
       </object>

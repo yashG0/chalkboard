@@ -2,29 +2,38 @@
 #
 # Copyright 2026 Yash Gaurkar
 #
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from gi.repository import Adw
-from gi.repository import Gtk
+from gi.repository import Adw, Gtk
+
+from .canvas.widget import ChalkboardCanvas
+
 
 @Gtk.Template(resource_path='/me/yashgaurkar/Chalkboard/window.ui')
 class ChalkboardWindow(Adw.ApplicationWindow):
     __gtype_name__ = 'ChalkboardWindow'
 
-    label = Gtk.Template.Child()
+    canvas_container = Gtk.Template.Child()
+    zoom_button = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        self.canvas = ChalkboardCanvas()
+        self.canvas_container.append(self.canvas)
+
+        self.canvas.connect('camera-changed', self._on_camera_changed)
+        self.zoom_button.connect('clicked', lambda *_: self.canvas.reset_view())
+        self.connect('map', self._on_first_map)
+        self._centered = False
+
+    def _on_first_map(self, _widget) -> None:
+        if not self._centered:
+            self._centered = True
+            width = self.canvas.get_width() or self.get_default_size()[0]
+            height = self.canvas.get_height() or self.get_default_size()[1]
+            self.canvas.camera.center_on(0.0, 0.0, width, height)
+            self.canvas.queue_draw()
+
+    def _on_camera_changed(self, _canvas) -> None:
+        pct = round(self.canvas.camera.zoom * 100)
+        self.zoom_button.set_label(f'{pct}%')

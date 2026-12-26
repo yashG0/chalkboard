@@ -54,16 +54,16 @@ A working native Chalkboard application that launches successfully on GNOME.
 
 ### Tasks
 
-- [ ] Create a custom GTK4 canvas widget.
-- [ ] Implement the camera model.
-- [ ] Implement world-to-screen conversion.
-- [ ] Implement screen-to-world conversion.
-- [ ] Support canvas panning.
-- [ ] Support zooming.
-- [ ] Implement zoom towards the pointer.
-- [ ] Render an adaptive background grid.
-- [ ] Add minimum and maximum zoom limits.
-- [ ] Write camera transformation tests.
+- [x] Create a custom GTK4 canvas widget.
+- [x] Implement the camera model.
+- [x] Implement world-to-screen conversion.
+- [x] Implement screen-to-world conversion.
+- [x] Support canvas panning.
+- [x] Support zooming.
+- [x] Implement zoom towards the pointer.
+- [x] Render an adaptive background grid.
+- [x] Add minimum and maximum zoom limits.
+- [x] Write camera transformation tests.
 
 ### Expected result
 
