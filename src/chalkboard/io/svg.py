@@ -141,10 +141,14 @@ def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
         for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
             d_parts.append(f'Q {cx:.2f} {cy:.2f} {ex:.2f} {ey:.2f}')
         d = ' '.join(d_parts)
+        hl_sw = max(14.0, sw * 5.0) if shape.is_highlighter else sw
+        hl_op = opacity * 0.38 if shape.is_highlighter else opacity
+        hl_op_attr = f' opacity="{hl_op:.3f}"' if hl_op < 1.0 else ''
+        hl_dash = '' if shape.is_highlighter else dash_attr
         return (
             f'  <path d="{d}" fill="none" stroke={quoteattr(stroke)}'
-            f' stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
-            f'{dash_attr}{op_attr}{tf_attr} />'
+            f' stroke-width="{hl_sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
+            f'{hl_dash}{hl_op_attr}{tf_attr} />'
         )
 
     if shape.type == ShapeType.TEXT:

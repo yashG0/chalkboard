@@ -19,6 +19,8 @@ _UPDATABLE_FIELDS = frozenset({
     'curve_offset',
     'style',
     'points',
+    'pressures',
+    'is_highlighter',
     'text',
     'font_size',
     'start_arrow',

@@ -9,7 +9,7 @@ from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gtk
 from ..core.camera import Camera
 from ..core.changes import CreateShape, DeleteShape
 from ..core.document import Document
-from ..core.freehand import simplify_points
+from ..core.freehand import simplify_points_with_pressures
 from ..core.geometry import (
     anchor_point_toward,
     apply_resize_to_bounds,
@@ -147,6 +147,8 @@ class ChalkboardCanvas(Gtk.Widget):
         self._bend_shape_id: str | None = None
         self._bend_initial_offset = 0.0
         self._binding_preview_id: str | None = None
+        self._current_stylus_pressure = 0.5
+        self._eraser_trail: list[tuple[float, float]] = []
         self._erased_snapshots: list[dict] = []
         self._erased_ids: set[str] = set()
 
@@ -190,6 +192,12 @@ class ChalkboardCanvas(Gtk.Widget):
         zoom_gesture.connect('begin', self._on_pinch_begin)
         zoom_gesture.connect('scale-changed', self._on_pinch_scale_changed)
         self.add_controller(zoom_gesture)
+
+        stylus = Gtk.GestureStylus.new()
+        stylus.connect('down', self._on_stylus_event)
+        stylus.connect('motion', self._on_stylus_event)
+        stylus.connect('up', lambda *_: setattr(self, '_current_stylus_pressure', 0.5))
+        self.add_controller(stylus)
 
         key_controller = Gtk.EventControllerKey.new()
         key_controller.connect('key-pressed', self._on_key_pressed)
@@ -389,6 +397,9 @@ class ChalkboardCanvas(Gtk.Widget):
             ])
             self._erased_snapshots.clear()
             self._erased_ids.clear()
+            self._eraser_trail.clear()
+        elif interaction == 'erase':
+            self._eraser_trail.clear()
 
         self.set_cursor_from_name('grab' if self._space_pressed else self._default_cursor())
         self.queue_draw()
@@ -609,7 +620,15 @@ class ChalkboardCanvas(Gtk.Widget):
         ]
         return hit_test_shapes(candidates, wx, wy, tolerance=tol)
 
+    def _on_stylus_event(self, gesture: Gtk.GestureStylus, _x: float, _y: float) -> None:
+        ok, pressure = gesture.get_axis(Gdk.AxisUse.PRESSURE)
+        if ok:
+            self._current_stylus_pressure = max(0.05, min(1.0, pressure))
+
     def _erase_at(self, wx: float, wy: float) -> None:
+        self._eraser_trail.append((wx, wy))
+        if len(self._eraser_trail) > 18:
+            self._eraser_trail.pop(0)
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
         if hit is not None and hit.id not in self._erased_ids:
@@ -617,7 +636,7 @@ class ChalkboardCanvas(Gtk.Widget):
             self._erased_snapshots.append(hit.to_dict())
             self.document.apply([DeleteShape(shape_id=hit.id)])
             self.selected_ids.discard(hit.id)
-            self.queue_draw()
+        self.queue_draw()
 
     def _update_hover_cursor(self, x: float, y: float) -> None:
         if self._space_pressed or self._interaction is not None:
@@ -710,6 +729,7 @@ class ChalkboardCanvas(Gtk.Widget):
             self._interaction = 'erase'
             self._erased_snapshots.clear()
             self._erased_ids.clear()
+            self._eraser_trail.clear()
             self._erase_at(wx, wy)
             return
 
@@ -718,8 +738,12 @@ class ChalkboardCanvas(Gtk.Widget):
             self._start_autoscroll()
             stype = self.active_tool.to_shape_type()
             extra = {}
-            if stype == ShapeType.FREEHAND:
+            if self.active_tool == Tool.HIGHLIGHTER:
                 extra['points'] = [(0.0, 0.0)]
+                extra['is_highlighter'] = True
+            elif stype == ShapeType.FREEHAND:
+                extra['points'] = [(0.0, 0.0)]
+                extra['pressures'] = [self._current_stylus_pressure]
             elif stype == ShapeType.ARROW:
                 target = self._find_bindable_shape(wx, wy)
                 if target is not None:
@@ -849,6 +873,8 @@ class ChalkboardCanvas(Gtk.Widget):
             stype = self._draft_shape.type
             if stype == ShapeType.FREEHAND:
                 self._draft_shape.points.append((dw, dh))
+                if not self._draft_shape.is_highlighter:
+                    self._draft_shape.pressures.append(self._current_stylus_pressure)
             elif stype == ShapeType.ARROW:
                 target = self._find_bindable_shape(wx, wy, exclude_id=self._draft_shape.start_binding)
                 if target is not None:
@@ -956,6 +982,7 @@ class ChalkboardCanvas(Gtk.Widget):
         if interaction == 'pan':
             self.set_cursor_from_name('grab' if self._space_pressed else self._default_cursor())
         elif interaction == 'erase':
+            self._eraser_trail.clear()
             if self._erased_snapshots:
                 # Re-insert momentarily and execute one batched DeleteShapesCommand for clean undo
                 self.document.apply([
@@ -968,6 +995,8 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._erased_ids.clear()
                 self._notify_history_changed()
                 self._notify_selection_changed()
+            else:
+                self.queue_draw()
         elif interaction == 'bend' and self._bend_shape_id:
             shape = self.document.get_shape(self._bend_shape_id)
             if shape is not None and shape.curve_offset != self._bend_initial_offset:
@@ -983,7 +1012,13 @@ class ChalkboardCanvas(Gtk.Widget):
         elif interaction == 'draw' and self._draft_shape is not None:
             self._binding_preview_id = None
             if self._draft_shape.type == ShapeType.FREEHAND and len(self._draft_shape.points) > 2:
-                self._draft_shape.points = simplify_points(self._draft_shape.points, epsilon=1.5)
+                pts, press = simplify_points_with_pressures(
+                    self._draft_shape.points,
+                    self._draft_shape.pressures,
+                    epsilon=0.8,
+                )
+                self._draft_shape.points = pts
+                self._draft_shape.pressures = press
             if not self._draft_shape.is_degenerate():
                 self.history.execute(AddShapesCommand([self._draft_shape]), self.document)
                 self.selected_ids = {self._draft_shape.id}
@@ -1140,6 +1175,7 @@ class ChalkboardCanvas(Gtk.Widget):
             Gdk.KEY_l: Tool.LINE,
             Gdk.KEY_a: Tool.ARROW,
             Gdk.KEY_p: Tool.FREEHAND,
+            Gdk.KEY_h: Tool.HIGHLIGHTER,
             Gdk.KEY_t: Tool.TEXT,
             Gdk.KEY_x: Tool.ERASER,
         }
@@ -1179,4 +1215,5 @@ class ChalkboardCanvas(Gtk.Widget):
             marquee_rect=self._marquee_rect,
             render_cache=self._render_cache,
             binding_preview_id=self._binding_preview_id,
+            eraser_trail=self._eraser_trail or None,
         )

@@ -11,6 +11,7 @@
         <child><object class="AdwShortcutsItem"><property name="title">Line</property><property name="accelerator">l</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Arrow</property><property name="accelerator">a</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Freehand Pen</property><property name="accelerator">p</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Highlighter</property><property name="accelerator">h</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Text</property><property name="accelerator">t</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Eraser</property><property name="accelerator">x</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Toggle Tool Lock</property><property name="accelerator">q</property></object></child>

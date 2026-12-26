@@ -17,7 +17,11 @@ except Exception:
     _HAS_PANGO = False
 
 from ..core.camera import Camera
-from ..core.freehand import smooth_midpoint_curves
+from ..core.freehand import (
+    has_variable_pressure,
+    pressure_stroke_width,
+    smooth_midpoint_curves,
+)
 from ..core.geometry import arrow_control_point, arrow_midpoint, combined_bounds, shape_center
 from ..core.hit_test import (
     HANDLE_NAMES,
@@ -92,15 +96,44 @@ def _quad_to_cubic(
     cr.curve_to(c1x, c1y, c2x, c2y, x1, y1)
 
 
-def _draw_freehand(cr: cairo.Context, shape: Shape) -> None:
+def _draw_freehand(
+    cr: cairo.Context,
+    shape: Shape,
+    stroke_rgba: tuple[float, float, float, float],
+    opacity: float,
+) -> None:
     pts = shape.world_points()
     if len(pts) < 2:
         return
+    r, g, b, a = stroke_rgba
+    eff_alpha = a * opacity * (0.38 if shape.is_highlighter else 1.0)
+    base_w = max(14.0, shape.style.stroke_width * 5.0) if shape.is_highlighter else shape.style.stroke_width
+
+    if (
+        not shape.is_highlighter
+        and len(shape.pressures) == len(pts)
+        and has_variable_pressure(shape.pressures)
+    ):
+        cr.set_dash([])
+        cr.set_source_rgba(r, g, b, eff_alpha)
+        for i in range(len(pts) - 1):
+            p = (shape.pressures[i] + shape.pressures[i + 1]) / 2.0
+            cr.set_line_width(pressure_stroke_width(base_w, p))
+            cr.move_to(*pts[i])
+            cr.line_to(*pts[i + 1])
+            cr.stroke()
+        return
+
+    cr.set_source_rgba(r, g, b, eff_alpha)
+    cr.set_line_width(base_w)
+    if shape.is_highlighter:
+        cr.set_dash([])
     cr.move_to(*pts[0])
     cur_x, cur_y = pts[0]
     for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
         _quad_to_cubic(cr, cur_x, cur_y, cx, cy, ex, ey)
         cur_x, cur_y = ex, ey
+    cr.stroke()
 
 
 def _draw_text(
@@ -264,10 +297,7 @@ def draw_shape(
 
     if shape.type == ShapeType.FREEHAND:
         if stroke_rgba is not None and shape.style.stroke_width > 0:
-            r, g, b, a = stroke_rgba
-            cr.set_source_rgba(r, g, b, a * opacity)
-            _draw_freehand(cr, shape)
-            cr.stroke()
+            _draw_freehand(cr, shape, stroke_rgba, opacity)
         cr.restore()
         return
 
@@ -462,6 +492,7 @@ class ShapeRenderCache:
     def _key(shape: Shape, dark: bool) -> tuple:
         style = shape.style
         pts_key = tuple(shape.points) if shape.points else ()
+        press_key = tuple(round(p, 2) for p in shape.pressures) if shape.pressures else ()
         return (
             dark,
             shape.type.value,
@@ -477,6 +508,8 @@ class ShapeRenderCache:
             style.opacity,
             style.stroke_style.value,
             pts_key,
+            press_key,
+            shape.is_highlighter,
             shape.text,
             shape.font_size,
             shape.start_arrow,
@@ -488,7 +521,8 @@ class ShapeRenderCache:
         entry = self._entries.get(shape.id)
         if entry is None or entry[0] != key:
             x1, y1, x2, y2 = shape.bounding_box()
-            pad = max(16.0, shape.font_size * 1.2 if shape.text else 4.0)
+            hl_pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else 4.0
+            pad = max(hl_pad, shape.font_size * 1.2 if shape.text else 4.0)
             extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
             surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
             rec_cr = cairo.Context(surface)
@@ -510,6 +544,29 @@ class ShapeRenderCache:
         self._entries.clear()
 
 
+def draw_eraser_trail(
+    cr: cairo.Context,
+    camera: Camera,
+    trail: list[tuple[float, float]],
+) -> None:
+    """Draw a subtle fading ribbon showing the active stroke-eraser path."""
+    if len(trail) < 2:
+        return
+    inv_zoom = 1.0 / max(camera.zoom, 1e-6)
+    cr.save()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    n = len(trail) - 1
+    for i in range(n):
+        frac = (i + 1) / n
+        cr.set_source_rgba(0.88, 0.25, 0.25, 0.45 * frac)
+        cr.set_line_width((4.0 + 6.0 * frac) * inv_zoom)
+        cr.move_to(*trail[i])
+        cr.line_to(*trail[i + 1])
+        cr.stroke()
+    cr.restore()
+
+
 def render_scene(
     cr: cairo.Context,
     camera: Camera,
@@ -523,6 +580,7 @@ def render_scene(
     marquee_rect: tuple[float, float, float, float] | None = None,
     render_cache: ShapeRenderCache | None = None,
     binding_preview_id: str | None = None,
+    eraser_trail: list[tuple[float, float]] | None = None,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(cr, camera, width, height, dark=dark)
@@ -533,8 +591,16 @@ def render_scene(
     cr.scale(camera.zoom, camera.zoom)
     cr.translate(-camera.x, -camera.y)
 
+    # Render highlighters underneath normal ink for crisp readability
     for shape in shapes:
-        if shape.intersects_rect(visible):
+        if shape.is_highlighter and shape.intersects_rect(visible):
+            if render_cache is not None:
+                render_cache.draw_cached(cr, shape, dark=dark)
+            else:
+                draw_shape(cr, shape, dark=dark)
+
+    for shape in shapes:
+        if not shape.is_highlighter and shape.intersects_rect(visible):
             if render_cache is not None:
                 render_cache.draw_cached(cr, shape, dark=dark)
             else:
@@ -548,6 +614,9 @@ def render_scene(
 
     if draft_shape is not None:
         draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75)
+
+    if eraser_trail:
+        draw_eraser_trail(cr, camera, eraser_trail)
 
     selected_shapes = (
         [s for s in shapes if s.id in selected_ids]

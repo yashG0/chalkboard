@@ -16,6 +16,7 @@ class Tool(StrEnum):
     LINE = 'line'
     ARROW = 'arrow'
     FREEHAND = 'freehand'
+    HIGHLIGHTER = 'highlighter'
     TEXT = 'text'
     ERASER = 'eraser'
 
@@ -28,9 +29,12 @@ class Tool(StrEnum):
             Tool.LINE,
             Tool.ARROW,
             Tool.FREEHAND,
+            Tool.HIGHLIGHTER,
         )
 
     def to_shape_type(self) -> ShapeType:
         if self in (Tool.SELECT, Tool.ERASER):
             raise ValueError(f'{self!r} is not a shape creation tool')
+        if self == Tool.HIGHLIGHTER:
+            return ShapeType.FREEHAND
         return ShapeType(self.value)

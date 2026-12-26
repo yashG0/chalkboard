@@ -44,9 +44,9 @@ Native feel is hard to retrofit.
 ## Phase 13 — Freehand and Pen (v1.3.0)
 
 - [ ] Pressure-sensitive strokes (`Gtk.GestureStylus`), tested on real hardware.
-- [ ] Smoothing that does not shift the line after release.
-- [ ] Highlighter and stroke eraser.
-- [ ] Simplify stored points to limit file size.
+- [x] Smoothing that does not shift the line after release.
+- [x] Highlighter and stroke eraser.
+- [x] Simplify stored points to limit file size.
 
 **Risk:** Python may struggle here. Profile first; move only the slow geometry to Rust if necessary.
 

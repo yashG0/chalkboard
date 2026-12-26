@@ -86,6 +86,13 @@
                   </object>
                 </child>
                 <child>
+                  <object class="GtkToggleButton" id="tool_highlighter">
+                    <property name="label" translatable="yes">Highlight</property>
+                    <property name="tooltip-text" translatable="yes">Highlighter (H)</property>
+                    <property name="group">tool_select</property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkToggleButton" id="tool_text">
                     <property name="label" translatable="yes">Text</property>
                     <property name="tooltip-text" translatable="yes">Text (T)</property>

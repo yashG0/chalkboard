@@ -53,6 +53,8 @@ class Shape:
     z_index: str = ''
     curve_offset: float = 0.0
     points: list[Point] = field(default_factory=list)
+    pressures: list[float] = field(default_factory=list)
+    is_highlighter: bool = False
     text: str = ''
     font_size: float = 18.0
     start_arrow: str = 'none'
@@ -137,6 +139,8 @@ class Shape:
             z_index='' if new_id else self.z_index,
             curve_offset=self.curve_offset,
             points=list(self.points),
+            pressures=list(self.pressures),
+            is_highlighter=self.is_highlighter,
             text=self.text,
             font_size=self.font_size,
             start_arrow=self.start_arrow,
@@ -160,6 +164,10 @@ class Shape:
         }
         if self.type == ShapeType.FREEHAND or self.points:
             data['points'] = [[px, py] for px, py in self.points]
+        if self.pressures:
+            data['pressures'] = [round(p, 3) for p in self.pressures]
+        if self.is_highlighter:
+            data['is_highlighter'] = True
         if self.curve_offset != 0.0:
             data['curve_offset'] = self.curve_offset
         if self.type == ShapeType.TEXT or self.text:
@@ -183,6 +191,8 @@ class Shape:
         style = Style.from_dict(style_raw) if isinstance(style_raw, dict) else Style()
         points_raw = raw.get('points', [])
         points = [(float(p[0]), float(p[1])) for p in points_raw]
+        pressures_raw = raw.get('pressures', [])
+        pressures = [float(p) for p in pressures_raw]
         default_end_arrow = 'arrow' if shape_type == ShapeType.ARROW else 'none'
         return cls(
             id=str(raw['id']),
@@ -196,6 +206,8 @@ class Shape:
             curve_offset=float(raw.get('curve_offset', 0.0)),
             style=style,
             points=points,
+            pressures=pressures,
+            is_highlighter=bool(raw.get('is_highlighter', False)),
             text=str(raw.get('text', '')),
             font_size=float(raw.get('font_size', 18.0)),
             start_arrow=str(raw.get('start_arrow', 'none')),

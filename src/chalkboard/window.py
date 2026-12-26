@@ -45,6 +45,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     tool_line = Gtk.Template.Child()
     tool_arrow = Gtk.Template.Child()
     tool_freehand = Gtk.Template.Child()
+    tool_highlighter = Gtk.Template.Child()
     tool_text = Gtk.Template.Child()
     tool_eraser = Gtk.Template.Child()
     tool_lock_button = Gtk.Template.Child()
@@ -79,6 +80,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             Tool.LINE: self.tool_line,
             Tool.ARROW: self.tool_arrow,
             Tool.FREEHAND: self.tool_freehand,
+            Tool.HIGHLIGHTER: self.tool_highlighter,
             Tool.TEXT: self.tool_text,
             Tool.ERASER: self.tool_eraser,
         }
