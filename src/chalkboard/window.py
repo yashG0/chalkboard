@@ -13,6 +13,8 @@ from .canvas.tools import Tool
 from .canvas.widget import ChalkboardCanvas
 from .core.document import Document
 from .hud.export_dialog import show_export_dialog
+from .hud.inspector import PropertiesInspector
+from .hud.zoom_bar import ZoomBar
 from .io.json import (
     FILE_EXTENSION,
     DocumentError,
@@ -31,10 +33,11 @@ AUTOSAVE_INTERVAL_SECONDS = 30
 class ChalkboardWindow(Adw.ApplicationWindow):
     __gtype_name__ = 'ChalkboardWindow'
 
+    toast_overlay = Gtk.Template.Child()
     canvas_overlay = Gtk.Template.Child()
-    zoom_button = Gtk.Template.Child()
     undo_button = Gtk.Template.Child()
     redo_button = Gtk.Template.Child()
+    inspector_button = Gtk.Template.Child()
     tool_select = Gtk.Template.Child()
     tool_rect = Gtk.Template.Child()
     tool_ellipse = Gtk.Template.Child()
@@ -50,6 +53,17 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas = ChalkboardCanvas()
         self.canvas_overlay.set_child(self.canvas)
         self._text_editor = TextEditorOverlay(self.canvas_overlay)
+
+        self._zoom_bar = ZoomBar(self.canvas)
+        self.canvas_overlay.add_overlay(self._zoom_bar)
+
+        self._inspector = PropertiesInspector(self.canvas)
+        self._inspector.set_visible(False)
+        self.canvas_overlay.add_overlay(self._inspector)
+        self.inspector_button.connect(
+            'toggled',
+            lambda btn: self._inspector.set_visible(btn.get_active()),
+        )
 
         self._current_path: Path | None = None
         self._dirty = False
@@ -72,18 +86,22 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self._setup_actions()
 
-        self.canvas.connect('camera-changed', self._on_camera_changed)
         self.canvas.connect('tool-changed', self._on_canvas_tool_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
         self.undo_button.connect('clicked', lambda *_: self.canvas.undo())
         self.redo_button.connect('clicked', lambda *_: self.canvas.redo())
-        self.zoom_button.connect('clicked', lambda *_: self.canvas.reset_view())
         self.connect('map', self._on_first_map)
         self.connect('close-request', self._on_close_request)
 
         self._autosave_id = GLib.timeout_add_seconds(AUTOSAVE_INTERVAL_SECONDS, self._on_autosave)
         self._update_title()
+
+    def show_toast(self, message: str) -> None:
+        """Display a brief non-blocking toast notification."""
+        toast = Adw.Toast.new(message)
+        toast.set_timeout(2)
+        self.toast_overlay.add_toast(toast)
 
     def _setup_actions(self) -> None:
         self._add_action('new', lambda *_: self._confirm_discard(self._new_document))
@@ -142,6 +160,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         def _on_response(_dlg, response: str) -> None:
             if response == 'recover':
                 self._apply_loaded_document(doc, cam, path=None, dirty=True)
+                self.show_toast('Recovered unsaved board')
             else:
                 clear_recovery()
 
@@ -155,10 +174,6 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             except OSError:
                 pass
         return True
-
-    def _on_camera_changed(self, _canvas) -> None:
-        pct = round(self.canvas.camera.zoom * 100)
-        self.zoom_button.set_label(f'{pct}%')
 
     def _on_tool_toggled(self, button: Gtk.ToggleButton, tool: Tool) -> None:
         if button.get_active():
@@ -174,6 +189,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.undo_button.set_sensitive(self.canvas.history.can_undo)
         self.redo_button.set_sensitive(self.canvas.history.can_redo)
         self._set_dirty(True)
+        self._inspector.sync_from_selection()
 
     def _on_text_edit_requested(self, _canvas, shape_id: str, wx: float, wy: float) -> None:
         sx, sy = self.canvas.camera.world_to_screen(wx, wy)
@@ -206,7 +222,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._dirty = dirty
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
-        self._on_camera_changed(self.canvas)
+        self.canvas.emit('camera-changed')
+        self._inspector.sync_from_selection()
         self._update_title()
         self.canvas.queue_draw()
 
@@ -220,6 +237,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
         self.canvas.reset_view()
+        self._inspector.sync_from_selection()
         self._update_title()
         self.canvas.queue_draw()
 
@@ -251,6 +269,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 return
             clear_recovery()
             self._apply_loaded_document(doc, cam, path=Path(path_str), dirty=False)
+            self.show_toast(f'Opened “{doc.name}”')
 
         dialog.open(self, None, _on_done)
 
@@ -299,6 +318,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._set_dirty(False)
         self._update_title()
         clear_recovery()
+        self.show_toast(f'Saved “{self.canvas.document.name}”')
         if on_saved is not None:
             on_saved()
 
@@ -345,6 +365,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             display = self.get_display()
             if display is not None:
                 display.get_clipboard().set_texture(texture)
+            self.show_toast('Copied PNG to clipboard')
         except Exception as exc:
             self._show_error('Could Not Copy PNG', str(exc))
 

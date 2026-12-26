@@ -3,19 +3,46 @@
   <object class="AdwShortcutsDialog" id="shortcuts_dialog">
     <child>
       <object class="AdwShortcutsSection">
-        <property name="title" translatable="yes">Shortcuts</property>
-        <child>
-          <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Show Shortcuts</property>
-            <property name="action-name">app.shortcuts</property>
-          </object>
-        </child>
-        <child>
-          <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Quit</property>
-            <property name="action-name">app.quit</property>
-          </object>
-        </child>
+        <property name="title" translatable="yes">Tools</property>
+        <child><object class="AdwShortcutsItem"><property name="title">Select</property><property name="accelerator">v</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Rectangle</property><property name="accelerator">r</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Ellipse</property><property name="accelerator">o</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Diamond</property><property name="accelerator">d</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Line</property><property name="accelerator">l</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Arrow</property><property name="accelerator">a</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Freehand Pen</property><property name="accelerator">p</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Text</property><property name="accelerator">t</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Eraser</property><property name="accelerator">x</property></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwShortcutsSection">
+        <property name="title" translatable="yes">Editing</property>
+        <child><object class="AdwShortcutsItem"><property name="title">Undo</property><property name="accelerator">&lt;Control&gt;z</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Redo</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;z</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Copy</property><property name="accelerator">&lt;Control&gt;c</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Cut</property><property name="accelerator">&lt;Control&gt;x</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Paste</property><property name="accelerator">&lt;Control&gt;v</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Duplicate</property><property name="accelerator">&lt;Control&gt;d</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Select All</property><property name="accelerator">&lt;Control&gt;a</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Delete Selected</property><property name="accelerator">Delete</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Bring Forward / Front</property><property name="accelerator">&lt;Control&gt;bracketright</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Send Backward / Back</property><property name="accelerator">&lt;Control&gt;bracketleft</property></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwShortcutsSection">
+        <property name="title" translatable="yes">Canvas &amp; File</property>
+        <child><object class="AdwShortcutsItem"><property name="title">Zoom In</property><property name="accelerator">&lt;Control&gt;plus</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Zoom Out</property><property name="accelerator">&lt;Control&gt;minus</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Reset View</property><property name="accelerator">&lt;Control&gt;0</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">New Board</property><property name="accelerator">&lt;Control&gt;n</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Open Board</property><property name="accelerator">&lt;Control&gt;o</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Save Board</property><property name="accelerator">&lt;Control&gt;s</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Save As</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;s</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Export</property><property name="accelerator">&lt;Control&gt;e</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Keyboard Shortcuts</property><property name="action-name">app.shortcuts</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Quit</property><property name="action-name">app.quit</property></object></child>
       </object>
     </child>
   </object>

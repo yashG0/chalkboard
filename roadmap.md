@@ -249,19 +249,19 @@ Users can export their boards as SVG and PNG files.
 
 ### Tasks
 
-- [ ] Design the main toolbar.
-- [ ] Implement the properties inspector.
-- [ ] Add zoom controls.
-- [ ] Improve tool selection feedback.
-- [ ] Add keyboard shortcut handling.
-- [ ] Improve dialogs and menus.
-- [ ] Support light and dark themes.
-- [ ] Improve application icons and metadata.
-- [ ] Test Wayland behaviour.
-- [ ] Test fractional scaling.
+- [x] Design the main toolbar.
+- [x] Implement the properties inspector.
+- [x] Add zoom controls.
+- [x] Improve tool selection feedback.
+- [x] Add keyboard shortcut handling.
+- [x] Improve dialogs and menus.
+- [x] Support light and dark themes.
+- [x] Improve application icons and metadata.
+- [x] Test Wayland behaviour.
+- [x] Test fractional scaling.
 - [ ] Profile rendering and interaction performance.
 - [ ] Fix performance bottlenecks based on profiling.
-- [ ] Improve error handling and user feedback.
+- [x] Improve error handling and user feedback.
 
 ### Expected result
 

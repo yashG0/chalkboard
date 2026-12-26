@@ -12,7 +12,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, Gio, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from .config import APP_ID, APP_NAME, APP_VERSION, RESOURCE_BASE_PATH
 from .window import ChalkboardWindow
 
@@ -30,7 +30,16 @@ class ChalkboardApplication(Adw.Application):
         self._pkgdatadir = pkgdatadir
         self.create_action('quit', lambda *_: self.quit(), ['<control>q'])
         self.create_action('about', self.on_about_action)
+        self.create_action('shortcuts', self.on_shortcuts_action, ['<control>question'])
         self.create_action('preferences', self.on_preferences_action)
+
+        scheme_action = Gio.SimpleAction.new_stateful(
+            'color-scheme',
+            GLib.VariantType.new('s'),
+            GLib.Variant.new_string('default'),
+        )
+        scheme_action.connect('activate', self.on_color_scheme_action)
+        self.add_action(scheme_action)
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -58,12 +67,35 @@ class ChalkboardApplication(Adw.Application):
             translator_credits=_('translator-credits'),
             developers=['Yash Gaurkar'],
             copyright='© 2026 Yash Gaurkar',
+            website='https://github.com/yashG0/chalkboard',
+            issue_url='https://github.com/yashG0/chalkboard/issues',
+            license_type=Gtk.License.GPL_3_0,
         )
         about.present(self.props.active_window)
 
+    def on_shortcuts_action(self, *args):
+        """Show the keyboard shortcuts dialog."""
+        builder = Gtk.Builder.new_from_resource(f'{RESOURCE_BASE_PATH}/shortcuts-dialog.ui')
+        dialog = builder.get_object('shortcuts_dialog')
+        if dialog is not None:
+            dialog.present(self.props.active_window)
+
+    def on_color_scheme_action(self, action, parameter):
+        value = parameter.get_string()
+        action.set_state(parameter)
+        manager = Adw.StyleManager.get_default()
+        if value == 'light':
+            manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        elif value == 'dark':
+            manager.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        else:
+            manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
+
     def on_preferences_action(self, widget, _param):
         """Callback for the app.preferences action."""
-        print('app.preferences action activated')
+        win = self.props.active_window
+        if win is not None and hasattr(win, 'show_toast'):
+            win.show_toast('Use the Style Inspector and Theme menu to customize Chalkboard')
 
     def create_action(self, name, callback, shortcuts=None):
         """Add an application action with optional accelerators."""

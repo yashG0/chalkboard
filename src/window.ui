@@ -4,8 +4,8 @@
   <requires lib="Adw" version="1.0"/>
   <template class="ChalkboardWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Chalkboard</property>
-    <property name="default-width">1120</property>
-    <property name="default-height">720</property>
+    <property name="default-width">1160</property>
+    <property name="default-height">740</property>
     <property name="content">
       <object class="AdwToolbarView">
         <child type="top">
@@ -22,6 +22,13 @@
                 <property name="icon-name">edit-redo-symbolic</property>
                 <property name="tooltip-text" translatable="yes">Redo (Ctrl+Shift+Z)</property>
                 <property name="sensitive">False</property>
+              </object>
+            </child>
+            <child type="start">
+              <object class="GtkToggleButton" id="inspector_button">
+                <property name="icon-name">document-properties-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Style Inspector</property>
+                <property name="active">False</property>
               </object>
             </child>
             <child type="title">
@@ -102,22 +109,16 @@
                 <property name="menu-model">primary_menu</property>
               </object>
             </child>
-            <child type="end">
-              <object class="GtkButton" id="zoom_button">
-                <property name="label">100%</property>
-                <property name="tooltip-text" translatable="yes">Reset View (Ctrl+0)</property>
-                <style>
-                  <class name="flat"/>
-                  <class name="numeric"/>
-                </style>
-              </object>
-            </child>
           </object>
         </child>
         <property name="content">
-          <object class="GtkOverlay" id="canvas_overlay">
-            <property name="hexpand">True</property>
-            <property name="vexpand">True</property>
+          <object class="AdwToastOverlay" id="toast_overlay">
+            <property name="child">
+              <object class="GtkOverlay" id="canvas_overlay">
+                <property name="hexpand">True</property>
+                <property name="vexpand">True</property>
+              </object>
+            </property>
           </object>
         </property>
       </object>
@@ -151,10 +152,26 @@
       </item>
     </section>
     <section>
-      <item>
-        <attribute name="label" translatable="yes">_Preferences</attribute>
-        <attribute name="action">app.preferences</attribute>
-      </item>
+      <submenu>
+        <attribute name="label" translatable="yes">_Theme</attribute>
+        <item>
+          <attribute name="label" translatable="yes">Follow System</attribute>
+          <attribute name="action">app.color-scheme</attribute>
+          <attribute name="target">default</attribute>
+        </item>
+        <item>
+          <attribute name="label" translatable="yes">Light</attribute>
+          <attribute name="action">app.color-scheme</attribute>
+          <attribute name="target">light</attribute>
+        </item>
+        <item>
+          <attribute name="label" translatable="yes">Dark</attribute>
+          <attribute name="action">app.color-scheme</attribute>
+          <attribute name="target">dark</attribute>
+        </item>
+      </submenu>
+    </section>
+    <section>
       <item>
         <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
         <attribute name="action">app.shortcuts</attribute>
