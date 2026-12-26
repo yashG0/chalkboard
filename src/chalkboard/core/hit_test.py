@@ -3,11 +3,19 @@
 
 import math
 
-from .geometry import distance_to_segment, rects_intersect, rotate_point, shape_center
+from .geometry import (
+    arrow_control_point,
+    arrow_midpoint,
+    distance_to_segment,
+    rects_intersect,
+    rotate_point,
+    shape_center,
+)
 from .shape import Shape, ShapeType
 
 HANDLE_NAMES = ('nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w')
 ROTATE_HANDLE = 'rotate'
+BEND_HANDLE = 'bend'
 ROTATE_OFFSET_PX = 28.0
 
 
@@ -28,14 +36,22 @@ def point_in_shape(
     tol = tolerance + shape.style.stroke_width / 2.0
 
     if shape.type in (ShapeType.LINE, ShapeType.ARROW):
-        dist = distance_to_segment(
-            lx,
-            ly,
-            shape.x,
-            shape.y,
-            shape.x + shape.width,
-            shape.y + shape.height,
-        )
+        x1, y1 = shape.x, shape.y
+        x2, y2 = shape.x + shape.width, shape.y + shape.height
+        if shape.curve_offset != 0.0:
+            cx, cy = arrow_control_point(x1, y1, x2, y2, shape.curve_offset)
+            steps = 16
+            prev_x, prev_y = x1, y1
+            for i in range(1, steps + 1):
+                t = i / steps
+                inv = 1.0 - t
+                px = inv * inv * x1 + 2.0 * inv * t * cx + t * t * x2
+                py = inv * inv * y1 + 2.0 * inv * t * cy + t * t * y2
+                if distance_to_segment(lx, ly, prev_x, prev_y, px, py) <= tol:
+                    return True
+                prev_x, prev_y = px, py
+            return False
+        dist = distance_to_segment(lx, ly, x1, y1, x2, y2)
         return dist <= tol
 
     if shape.type == ShapeType.FREEHAND:
@@ -153,6 +169,31 @@ def selection_handles(
     if rotation == 0.0:
         return raw
     return {name: rotate_point(px, py, mx, my, rotation) for name, (px, py) in raw.items()}
+
+
+def bend_handle_position(shape: Shape) -> tuple[float, float]:
+    """Return world coordinates of the midpoint bend handle for an arrow."""
+    return arrow_midpoint(
+        shape.x,
+        shape.y,
+        shape.x + shape.width,
+        shape.y + shape.height,
+        shape.curve_offset,
+    )
+
+
+def hit_test_bend_handle(
+    shape: Shape,
+    wx: float,
+    wy: float,
+    zoom: float,
+    radius_px: float = 10.0,
+) -> bool:
+    """Return True if ``(wx, wy)`` hits the arrow's bend handle."""
+    if shape.type != ShapeType.ARROW:
+        return False
+    bx, by = bend_handle_position(shape)
+    return math.hypot(wx - bx, wy - by) <= radius_px / max(zoom, 1e-6)
 
 
 def hit_test_handle(

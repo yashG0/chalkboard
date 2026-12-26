@@ -18,8 +18,13 @@ except Exception:
 
 from ..core.camera import Camera
 from ..core.freehand import smooth_midpoint_curves
-from ..core.geometry import combined_bounds, shape_center
-from ..core.hit_test import HANDLE_NAMES, ROTATE_HANDLE, selection_handles
+from ..core.geometry import arrow_control_point, arrow_midpoint, combined_bounds, shape_center
+from ..core.hit_test import (
+    HANDLE_NAMES,
+    ROTATE_HANDLE,
+    bend_handle_position,
+    selection_handles,
+)
 from ..core.shape import Shape, ShapeType
 from ..core.style import StrokeStyle, parse_hex_color
 from .grid import draw_grid
@@ -28,6 +33,8 @@ _DEFAULT_DARK_STROKE = (0.94, 0.94, 0.95, 1.0)
 _DEFAULT_LIGHT_HEX = {'#222222', '#222', '#1e1e1e', '#000000', '#000'}
 _SELECTION_COLOR = (0.208, 0.518, 0.894, 1.0)  # Adwaita blue #3584e4
 _SELECTION_FILL = (0.208, 0.518, 0.894, 0.12)
+_BIND_PREVIEW_COLOR = (0.208, 0.518, 0.894, 0.85)
+_BEND_HANDLE_COLOR = (0.569, 0.255, 0.675, 1.0)  # Adwaita purple #9141ac
 _HANDLE_SIZE_PX = 8.0
 
 
@@ -69,6 +76,22 @@ def _draw_arrowhead(
     cr.stroke()
 
 
+def _quad_to_cubic(
+    cr: cairo.Context,
+    x0: float,
+    y0: float,
+    cx: float,
+    cy: float,
+    x1: float,
+    y1: float,
+) -> None:
+    c1x = x0 + (2.0 / 3.0) * (cx - x0)
+    c1y = y0 + (2.0 / 3.0) * (cy - y0)
+    c2x = x1 + (2.0 / 3.0) * (cx - x1)
+    c2y = y1 + (2.0 / 3.0) * (cy - y1)
+    cr.curve_to(c1x, c1y, c2x, c2y, x1, y1)
+
+
 def _draw_freehand(cr: cairo.Context, shape: Shape) -> None:
     pts = shape.world_points()
     if len(pts) < 2:
@@ -76,12 +99,7 @@ def _draw_freehand(cr: cairo.Context, shape: Shape) -> None:
     cr.move_to(*pts[0])
     cur_x, cur_y = pts[0]
     for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
-        # Convert quadratic Bezier (cur, ctrl, end) to cubic Bezier for Cairo
-        c1x = cur_x + (2.0 / 3.0) * (cx - cur_x)
-        c1y = cur_y + (2.0 / 3.0) * (cy - cur_y)
-        c2x = ex + (2.0 / 3.0) * (cx - ex)
-        c2y = ey + (2.0 / 3.0) * (cy - ey)
-        cr.curve_to(c1x, c1y, c2x, c2y, ex, ey)
+        _quad_to_cubic(cr, cur_x, cur_y, cx, cy, ex, ey)
         cur_x, cur_y = ex, ey
 
 
@@ -109,6 +127,81 @@ def _draw_text(
         for idx, line in enumerate(shape.text.splitlines()):
             cr.move_to(shape.x, shape.y + shape.font_size * (idx + 1))
             cr.show_text(line)
+
+
+def _draw_wrapped_shape_text(
+    cr: cairo.Context,
+    shape: Shape,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    stroke_rgba: tuple[float, float, float, float] | None,
+    opacity: float,
+) -> None:
+    if not shape.text or stroke_rgba is None:
+        return
+    pad = 10.0
+    max_w = max(20.0, w - pad * 2.0)
+    r, g, b, a = stroke_rgba
+    cr.set_source_rgba(r, g, b, a * opacity)
+
+    if _HAS_PANGO:
+        layout = PangoCairo.create_layout(cr)
+        font_desc = Pango.FontDescription.from_string(f'Sans {max(10, int(round(shape.font_size - 2)))}')
+        layout.set_font_description(font_desc)
+        layout.set_width(int(max_w * Pango.SCALE))
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        layout.set_alignment(Pango.Alignment.CENTER)
+        layout.set_text(shape.text, -1)
+        _ink, logical = layout.get_pixel_extents()
+        tx = x + (w - max_w) / 2.0
+        ty = y + (h - logical.height) / 2.0
+        cr.move_to(tx, ty)
+        PangoCairo.show_layout(cr, layout)
+    else:
+        cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(max(10.0, shape.font_size - 2.0))
+        ext = cr.text_extents(shape.text)
+        cr.move_to(x + (w - ext.width) / 2.0, y + (h + ext.height) / 2.0)
+        cr.show_text(shape.text)
+
+
+def _draw_arrow_label(
+    cr: cairo.Context,
+    shape: Shape,
+    stroke_rgba: tuple[float, float, float, float] | None,
+    *,
+    dark: bool,
+    opacity: float,
+) -> None:
+    if not shape.text or stroke_rgba is None:
+        return
+    mx, my = arrow_midpoint(
+        shape.x,
+        shape.y,
+        shape.x + shape.width,
+        shape.y + shape.height,
+        shape.curve_offset,
+    )
+    font_size = max(12.0, shape.font_size - 4.0)
+    if _HAS_PANGO:
+        layout = PangoCairo.create_layout(cr)
+        font_desc = Pango.FontDescription.from_string(f'Sans {int(round(font_size))}')
+        layout.set_font_description(font_desc)
+        layout.set_alignment(Pango.Alignment.CENTER)
+        layout.set_text(shape.text, -1)
+        _ink, logical = layout.get_pixel_extents()
+        tw, th = float(logical.width), float(logical.height)
+        pad_x, pad_y = 6.0, 3.0
+        bg = (0.118, 0.118, 0.125, 0.92) if dark else (0.980, 0.980, 0.984, 0.92)
+        cr.set_source_rgba(*bg)
+        cr.rectangle(mx - tw / 2.0 - pad_x, my - th / 2.0 - pad_y, tw + pad_x * 2.0, th + pad_y * 2.0)
+        cr.fill()
+        r, g, b, a = stroke_rgba
+        cr.set_source_rgba(r, g, b, a * opacity)
+        cr.move_to(mx - tw / 2.0, my - th / 2.0)
+        PangoCairo.show_layout(cr, layout)
 
 
 def draw_shape(
@@ -150,12 +243,22 @@ def draw_shape(
             r, g, b, a = stroke_rgba
             cr.set_source_rgba(r, g, b, a * opacity)
             cr.move_to(x1, y1)
-            cr.line_to(x2, y2)
+            if shape.curve_offset != 0.0:
+                cx, cy = arrow_control_point(x1, y1, x2, y2, shape.curve_offset)
+                _quad_to_cubic(cr, x1, y1, cx, cy, x2, y2)
+                from_end = (cx, cy)
+                from_start = (cx, cy)
+            else:
+                cr.line_to(x2, y2)
+                from_end = (x1, y1)
+                from_start = (x2, y2)
             cr.stroke()
             if shape.end_arrow == 'arrow':
-                _draw_arrowhead(cr, x2, y2, x1, y1, shape.style.stroke_width)
+                _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
             if shape.start_arrow == 'arrow':
-                _draw_arrowhead(cr, x1, y1, x2, y2, shape.style.stroke_width)
+                _draw_arrowhead(cr, x1, y1, from_start[0], from_start[1], shape.style.stroke_width)
+        if shape.text:
+            _draw_arrow_label(cr, shape, stroke_rgba, dark=dark, opacity=opacity)
         cr.restore()
         return
 
@@ -189,6 +292,10 @@ def draw_shape(
         r, g, b, a = stroke_rgba
         cr.set_source_rgba(r, g, b, a * opacity)
         cr.stroke()
+
+    if shape.text:
+        cr.set_dash([])
+        _draw_wrapped_shape_text(cr, shape, min_x, min_y, w, h, stroke_rgba, opacity)
 
     cr.restore()
 
@@ -225,6 +332,31 @@ def _build_box_path(
         cr.close_path()
 
 
+def draw_binding_preview(
+    cr: cairo.Context,
+    camera: Camera,
+    shape: Shape,
+) -> None:
+    """Highlight a shape border while an arrow endpoint hovers to bind to it."""
+    inv_zoom = 1.0 / max(camera.zoom, 1e-6)
+    x1, y1, x2, y2 = shape.normalized_bounds()
+    pad = 6.0 * inv_zoom
+
+    cr.save()
+    if shape.rotation != 0.0:
+        cx, cy = shape_center(shape)
+        cr.translate(cx, cy)
+        cr.rotate(shape.rotation)
+        cr.translate(-cx, -cy)
+    _build_box_path(cr, shape.type, x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
+    cr.set_source_rgba(*_SELECTION_FILL)
+    cr.fill_preserve()
+    cr.set_source_rgba(*_BIND_PREVIEW_COLOR)
+    cr.set_line_width(2.5 * inv_zoom)
+    cr.stroke()
+    cr.restore()
+
+
 def draw_selection_overlay(
     cr: cairo.Context,
     camera: Camera,
@@ -233,9 +365,11 @@ def draw_selection_overlay(
     marquee_rect: tuple[float, float, float, float] | None = None,
     dark: bool = False,
 ) -> None:
-    """Draw selection outlines, resize/rotation handles, and marquee box."""
+    """Draw selection outlines, resize/rotation/bend handles, and marquee box."""
     inv_zoom = 1.0 / max(camera.zoom, 1e-6)
     line_w = 1.5 * inv_zoom
+    half = (_HANDLE_SIZE_PX / 2.0) * inv_zoom
+    handle_fill = (0.15, 0.15, 0.16, 1.0) if dark else (1.0, 1.0, 1.0, 1.0)
 
     if len(selected_shapes) == 1:
         shape = selected_shapes[0]
@@ -266,8 +400,6 @@ def draw_selection_overlay(
         cr.line_to(*rot_pos)
         cr.stroke()
 
-        half = (_HANDLE_SIZE_PX / 2.0) * inv_zoom
-        handle_fill = (0.15, 0.15, 0.16, 1.0) if dark else (1.0, 1.0, 1.0, 1.0)
         for name in HANDLE_NAMES:
             hx, hy = handles[name]
             cr.rectangle(hx - half, hy - half, half * 2.0, half * 2.0)
@@ -284,6 +416,15 @@ def draw_selection_overlay(
         cr.set_source_rgba(*_SELECTION_COLOR)
         cr.set_line_width(line_w)
         cr.stroke()
+
+        if shape.type == ShapeType.ARROW:
+            bx, by = bend_handle_position(shape)
+            cr.arc(bx, by, half * 1.25, 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(*handle_fill)
+            cr.fill_preserve()
+            cr.set_source_rgba(*_BEND_HANDLE_COLOR)
+            cr.set_line_width(line_w * 1.2)
+            cr.stroke()
 
     elif len(selected_shapes) > 1:
         bounds = combined_bounds(selected_shapes)
@@ -329,6 +470,7 @@ class ShapeRenderCache:
             shape.width,
             shape.height,
             shape.rotation,
+            shape.curve_offset,
             style.stroke,
             style.fill,
             style.stroke_width,
@@ -346,7 +488,7 @@ class ShapeRenderCache:
         entry = self._entries.get(shape.id)
         if entry is None or entry[0] != key:
             x1, y1, x2, y2 = shape.bounding_box()
-            pad = max(8.0, shape.font_size * 0.5 if shape.type == ShapeType.TEXT else 4.0)
+            pad = max(16.0, shape.font_size * 1.2 if shape.text else 4.0)
             extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
             surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
             rec_cr = cairo.Context(surface)
@@ -380,8 +522,9 @@ def render_scene(
     selected_ids: set[str] | None = None,
     marquee_rect: tuple[float, float, float, float] | None = None,
     render_cache: ShapeRenderCache | None = None,
+    binding_preview_id: str | None = None,
 ) -> None:
-    """Render the full canvas scene: grid, visible shapes, selection, and draft."""
+    """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(cr, camera, width, height, dark=dark)
 
     visible = camera.visible_world_rect(width, height)
@@ -396,6 +539,12 @@ def render_scene(
                 render_cache.draw_cached(cr, shape, dark=dark)
             else:
                 draw_shape(cr, shape, dark=dark)
+
+    if binding_preview_id:
+        for shape in shapes:
+            if shape.id == binding_preview_id:
+                draw_binding_preview(cr, camera, shape)
+                break
 
     if draft_shape is not None:
         draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75)

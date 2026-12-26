@@ -51,6 +51,7 @@ class Shape:
     style: Style = field(default_factory=Style)
     rotation: float = 0.0
     z_index: str = ''
+    curve_offset: float = 0.0
     points: list[Point] = field(default_factory=list)
     text: str = ''
     font_size: float = 18.0
@@ -74,8 +75,18 @@ class Shape:
         )
 
     def bounding_box(self) -> tuple[float, float, float, float]:
-        """Return bounds expanded by half the stroke width (and arrowhead room)."""
+        """Return bounds expanded by half the stroke width (and arrowhead/curve room)."""
         min_x, min_y, max_x, max_y = self.normalized_bounds()
+        if self.type in (ShapeType.LINE, ShapeType.ARROW) and self.curve_offset != 0.0:
+            from .geometry import arrow_control_point
+
+            x1, y1 = self.x, self.y
+            x2, y2 = self.x + self.width, self.y + self.height
+            cx, cy = arrow_control_point(x1, y1, x2, y2, self.curve_offset)
+            min_x = min(min_x, cx)
+            min_y = min(min_y, cy)
+            max_x = max(max_x, cx)
+            max_y = max(max_y, cy)
         pad = self.style.stroke_width / 2.0
         if self.type == ShapeType.ARROW or self.start_arrow != 'none' or self.end_arrow != 'none':
             pad += max(10.0, self.style.stroke_width * 4.0)
@@ -124,6 +135,7 @@ class Shape:
             style=self.style.copy(),
             rotation=self.rotation,
             z_index='' if new_id else self.z_index,
+            curve_offset=self.curve_offset,
             points=list(self.points),
             text=self.text,
             font_size=self.font_size,
@@ -148,6 +160,8 @@ class Shape:
         }
         if self.type == ShapeType.FREEHAND or self.points:
             data['points'] = [[px, py] for px, py in self.points]
+        if self.curve_offset != 0.0:
+            data['curve_offset'] = self.curve_offset
         if self.type == ShapeType.TEXT or self.text:
             data['text'] = self.text
             data['font_size'] = self.font_size
@@ -179,6 +193,7 @@ class Shape:
             height=float(raw.get('height', 0.0)),
             rotation=float(raw.get('rotation', 0.0)),
             z_index=str(raw.get('z_index', '')),
+            curve_offset=float(raw.get('curve_offset', 0.0)),
             style=style,
             points=points,
             text=str(raw.get('text', '')),

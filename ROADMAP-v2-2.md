@@ -33,11 +33,11 @@ Native feel is hard to retrofit.
 
 ## Phase 12 — Arrows and Text (v1.2.0)
 
-- [ ] Curved arrows with a bend handle.
-- [ ] Clear binding previews before release.
-- [ ] Arrow labels.
-- [ ] Text in shapes that wraps and grows the shape.
-- [ ] Double-click empty canvas to type.
+- [x] Curved arrows with a bend handle.
+- [x] Clear binding previews before release.
+- [x] Arrow labels.
+- [x] Text in shapes that wraps and grows the shape.
+- [x] Double-click empty canvas to type.
 
 **Done when:** Moving boxes in a dense diagram needs no manual arrow repair.
 

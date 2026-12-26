@@ -11,14 +11,17 @@ from ..core.changes import CreateShape, DeleteShape
 from ..core.document import Document
 from ..core.freehand import simplify_points
 from ..core.geometry import (
+    anchor_point_toward,
     apply_resize_to_bounds,
     normalize_rect,
+    project_curve_offset,
     rotate_point,
     set_shape_bounds,
     shape_center,
 )
 from ..core.history import (
     AddShapesCommand,
+    ChangeCurveCommand,
     DeleteShapesCommand,
     History,
     ReorderShapesCommand,
@@ -28,6 +31,7 @@ from ..core.history import (
 )
 from ..core.hit_test import (
     ROTATE_HANDLE,
+    hit_test_bend_handle,
     hit_test_handle,
     hit_test_shapes,
     shapes_in_marquee,
@@ -140,6 +144,9 @@ class ChalkboardCanvas(Gtk.Widget):
         self._rotate_center = (0.0, 0.0)
         self._rotate_start_angle = 0.0
         self._rotate_initial_rotation = 0.0
+        self._bend_shape_id: str | None = None
+        self._bend_initial_offset = 0.0
+        self._binding_preview_id: str | None = None
         self._erased_snapshots: list[dict] = []
         self._erased_ids: set[str] = set()
 
@@ -169,6 +176,11 @@ class ChalkboardCanvas(Gtk.Widget):
         drag.connect('drag-update', self._on_drag_update)
         drag.connect('drag-end', self._on_drag_end)
         self.add_controller(drag)
+
+        click = Gtk.GestureClick.new()
+        click.set_button(Gdk.BUTTON_PRIMARY)
+        click.connect('pressed', self._on_click_pressed)
+        self.add_controller(click)
 
         scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect('scroll', self._on_scroll)
@@ -341,6 +353,12 @@ class ChalkboardCanvas(Gtk.Widget):
             self._notify_camera_changed()
         elif interaction == 'draw':
             self._draft_shape = None
+            self._binding_preview_id = None
+        elif interaction == 'bend' and self._bend_shape_id:
+            shape = self.document.get_shape(self._bend_shape_id)
+            if shape is not None:
+                shape.curve_offset = self._bend_initial_offset
+            self._bend_shape_id = None
         elif interaction == 'marquee':
             self._marquee_rect = None
             self.selected_ids = set(self._marquee_base_selection)
@@ -388,17 +406,39 @@ class ChalkboardCanvas(Gtk.Widget):
             existing = self.document.get_shape(shape_id)
             if existing is None:
                 return False
-            if not text:
-                self.history.execute(DeleteShapesCommand(self.document, [shape_id]), self.document)
-                self.selected_ids.discard(shape_id)
+            if existing.type == ShapeType.TEXT:
+                if not text:
+                    self.history.execute(DeleteShapesCommand(self.document, [shape_id]), self.document)
+                    self.selected_ids.discard(shape_id)
+                    self._notify_history_changed()
+                    self._notify_selection_changed()
+                    return True
+                if text == existing.text:
+                    return False
+                w, h = estimate_text_size(text, existing.font_size)
+                before = (existing.text, existing.width, existing.height)
+                after = (text, w, h)
+                self.history.execute(UpdateTextCommand(shape_id, before, after), self.document)
                 self._notify_history_changed()
-                self._notify_selection_changed()
+                self.queue_draw()
                 return True
+
+            # Label on rectangle, ellipse, diamond, or arrow
             if text == existing.text:
                 return False
-            w, h = estimate_text_size(text, existing.font_size)
+            new_h = existing.height
+            if existing.type in (ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.DIAMOND) and text:
+                box_w = max(40.0, abs(existing.width) - 20.0)
+                est_chars_per_line = max(4, int(box_w / max(6.0, existing.font_size * 0.52)))
+                line_count = sum(
+                    max(1, math.ceil(len(part) / est_chars_per_line))
+                    for part in (text.splitlines() or [text])
+                )
+                needed_h = line_count * existing.font_size * 1.35 + 24.0
+                if abs(existing.height) < needed_h:
+                    new_h = math.copysign(needed_h, existing.height if existing.height else 1.0)
             before = (existing.text, existing.width, existing.height)
-            after = (text, w, h)
+            after = (text, existing.width, new_h)
             self.history.execute(UpdateTextCommand(shape_id, before, after), self.document)
             self._notify_history_changed()
             self.queue_draw()
@@ -609,6 +649,26 @@ class ChalkboardCanvas(Gtk.Widget):
         self._pointer_y = y
         self._update_hover_cursor(x, y)
 
+    def _on_click_pressed(self, _gesture: Gtk.GestureClick, n_press: int, x: float, y: float) -> None:
+        if n_press != 2 or self._space_pressed:
+            return
+        wx, wy = self.camera.screen_to_world(x, y)
+        tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
+        hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
+        if hit is not None and hit.type in (
+            ShapeType.TEXT,
+            ShapeType.RECTANGLE,
+            ShapeType.ELLIPSE,
+            ShapeType.DIAMOND,
+            ShapeType.ARROW,
+        ):
+            self.selected_ids = {hit.id}
+            self._notify_selection_changed()
+            cx, cy = shape_center(hit) if hit.type != ShapeType.TEXT else (hit.x, hit.y)
+            self.emit('text-edit-requested', hit.id, cx, cy)
+        elif hit is None and self.active_tool in (Tool.SELECT, Tool.TEXT):
+            self.emit('text-edit-requested', '', wx, wy)
+
     def _on_drag_begin(self, gesture: Gtk.GestureDrag, start_x: float, start_y: float) -> None:
         self.grab_focus()
         self._cancel_camera_animation()
@@ -664,14 +724,23 @@ class ChalkboardCanvas(Gtk.Widget):
                 target = self._find_bindable_shape(wx, wy)
                 if target is not None:
                     extra['start_binding'] = target.id
-                    wx, wy = shape_center(target)
+                    self._binding_preview_id = target.id
+                    wx, wy = anchor_point_toward(target, wx, wy)
                     self._drag_start_world = (wx, wy)
+                else:
+                    self._binding_preview_id = None
             self._draft_shape = new_shape(stype, wx, wy, 0.0, 0.0, style=self.active_style, **extra)
             return
 
         selected = self._selected_shapes()
         if len(selected) == 1:
             shape = selected[0]
+            if shape.type == ShapeType.ARROW and hit_test_bend_handle(shape, wx, wy, self.camera.zoom):
+                self._interaction = 'bend'
+                self._bend_shape_id = shape.id
+                self._bend_initial_offset = shape.curve_offset
+                self.set_cursor_from_name('grabbing')
+                return
             handle = hit_test_handle(
                 shape.normalized_bounds(),
                 wx,
@@ -784,11 +853,20 @@ class ChalkboardCanvas(Gtk.Widget):
                 target = self._find_bindable_shape(wx, wy, exclude_id=self._draft_shape.start_binding)
                 if target is not None:
                     self._draft_shape.end_binding = target.id
-                    tx, ty = shape_center(target)
+                    self._binding_preview_id = target.id
+                    tx, ty = anchor_point_toward(target, sx, sy)
+                    if self._draft_shape.start_binding:
+                        start_shape = self.document.get_shape(self._draft_shape.start_binding)
+                        if start_shape is not None:
+                            nsx, nsy = anchor_point_toward(start_shape, *shape_center(target))
+                            self._draft_shape.x = nsx
+                            self._draft_shape.y = nsy
+                            sx, sy = nsx, nsy
                     self._draft_shape.width = tx - sx
                     self._draft_shape.height = ty - sy
                 else:
                     self._draft_shape.end_binding = None
+                    self._binding_preview_id = None
                     if shift:
                         dw, dh = constrain_angle_delta(dw, dh)
                     self._draft_shape.width = dw
@@ -849,6 +927,20 @@ class ChalkboardCanvas(Gtk.Widget):
                     rotation = round(rotation / ROTATE_SNAP_RAD) * ROTATE_SNAP_RAD
                 shape.rotation = rotation
                 self.queue_draw()
+        elif self._interaction == 'bend' and self._bend_shape_id:
+            shape = self.document.get_shape(self._bend_shape_id)
+            if shape is not None:
+                offset = project_curve_offset(
+                    shape.x,
+                    shape.y,
+                    shape.x + shape.width,
+                    shape.y + shape.height,
+                    wx,
+                    wy,
+                )
+                # Snap near zero so straightening an arrow feels effortless
+                shape.curve_offset = 0.0 if abs(offset) < 8.0 else offset
+                self.queue_draw()
         elif self._interaction == 'marquee':
             rect = normalize_rect(sx, sy, wx, wy)
             self._marquee_rect = rect
@@ -876,7 +968,20 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._erased_ids.clear()
                 self._notify_history_changed()
                 self._notify_selection_changed()
+        elif interaction == 'bend' and self._bend_shape_id:
+            shape = self.document.get_shape(self._bend_shape_id)
+            if shape is not None and shape.curve_offset != self._bend_initial_offset:
+                final_offset = shape.curve_offset
+                shape.curve_offset = self._bend_initial_offset
+                self.history.execute(
+                    ChangeCurveCommand(shape.id, self._bend_initial_offset, final_offset),
+                    self.document,
+                )
+                self._notify_history_changed()
+            self._bend_shape_id = None
+            self._update_hover_cursor(self._pointer_x, self._pointer_y)
         elif interaction == 'draw' and self._draft_shape is not None:
+            self._binding_preview_id = None
             if self._draft_shape.type == ShapeType.FREEHAND and len(self._draft_shape.points) > 2:
                 self._draft_shape.points = simplify_points(self._draft_shape.points, epsilon=1.5)
             if not self._draft_shape.is_degenerate():
@@ -1073,4 +1178,5 @@ class ChalkboardCanvas(Gtk.Widget):
             selected_ids=self.selected_ids,
             marquee_rect=self._marquee_rect,
             render_cache=self._render_cache,
+            binding_preview_id=self._binding_preview_id,
         )

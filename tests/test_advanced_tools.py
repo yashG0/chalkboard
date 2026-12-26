@@ -7,7 +7,7 @@ from chalkboard.canvas.renderer import render_scene
 from chalkboard.core.camera import Camera
 from chalkboard.core.document import Document
 from chalkboard.core.freehand import points_bounds, simplify_points, smooth_midpoint_curves
-from chalkboard.core.geometry import shape_center
+from chalkboard.core.geometry import anchor_point_toward, shape_center
 from chalkboard.core.hit_test import point_in_shape
 from chalkboard.core.shape import ShapeType, new_shape
 from chalkboard.core.style import StrokeStyle, Style
@@ -52,12 +52,18 @@ class TestArrowsBindingsAndLayers(unittest.TestCase):
         doc.shapes = [a, b, arrow]
         doc.update_bindings()
 
-        self.assertEqual((arrow.x, arrow.y), shape_center(a))
-        self.assertEqual((arrow.x + arrow.width, arrow.y + arrow.height), shape_center(b))
+        expected_start = anchor_point_toward(a, *shape_center(b))
+        expected_end = anchor_point_toward(b, *shape_center(a))
+        self.assertAlmostEqual(arrow.x, expected_start[0], places=6)
+        self.assertAlmostEqual(arrow.y, expected_start[1], places=6)
+        self.assertAlmostEqual(arrow.x + arrow.width, expected_end[0], places=6)
+        self.assertAlmostEqual(arrow.y + arrow.height, expected_end[1], places=6)
 
         b.move(50, 40)
         doc.update_bindings({'b'})
-        self.assertEqual((arrow.x + arrow.width, arrow.y + arrow.height), shape_center(b))
+        expected_end_moved = anchor_point_toward(b, *shape_center(a))
+        self.assertAlmostEqual(arrow.x + arrow.width, expected_end_moved[0], places=6)
+        self.assertAlmostEqual(arrow.y + arrow.height, expected_end_moved[1], places=6)
 
     def test_layer_ordering_helpers(self):
         doc = Document()

@@ -6,7 +6,7 @@ from chalkboard.core.camera import Camera
 from chalkboard.core.changes import CreateShape, DeleteShape, UpdateShape
 from chalkboard.core.document import Document
 from chalkboard.core.fractional_index import generate_keys, key_between
-from chalkboard.core.geometry import shape_center
+from chalkboard.core.geometry import anchor_point_toward, shape_center
 from chalkboard.core.shape import ShapeType, new_shape
 from chalkboard.io.json import loads_document, serialize_document
 
@@ -99,10 +99,9 @@ class TestApplyChangesAndViewSeparation(unittest.TestCase):
         ])
         doc.apply([UpdateShape(shape_id=b.id, fields={'x': 300.0})])
         updated_arr = doc.get_shape(arr.id)
-        self.assertEqual(
-            (updated_arr.x + updated_arr.width, updated_arr.y + updated_arr.height),
-            shape_center(doc.get_shape(b.id)),
-        )
+        expected_end = anchor_point_toward(doc.get_shape(b.id), *shape_center(doc.get_shape(a.id)))
+        self.assertAlmostEqual(updated_arr.x + updated_arr.width, expected_end[0], places=6)
+        self.assertAlmostEqual(updated_arr.y + updated_arr.height, expected_end[1], places=6)
 
         doc.apply([DeleteShape(shape_id=b.id)])
         self.assertIsNone(doc.get_shape(arr.id).end_binding)

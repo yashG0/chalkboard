@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from ..core.document import Document
 from ..core.freehand import smooth_midpoint_curves
-from ..core.geometry import shape_center
+from ..core.geometry import arrow_control_point, arrow_midpoint, shape_center
 from ..core.shape import Shape, ShapeType
 from ..core.style import StrokeStyle
 
@@ -101,15 +101,36 @@ def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
     if shape.type in (ShapeType.LINE, ShapeType.ARROW):
         x1, y1 = shape.x, shape.y
         x2, y2 = shape.x + shape.width, shape.y + shape.height
-        parts = [
-            f'  <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}"'
-            f' stroke={quoteattr(stroke)} stroke-width="{sw:.2f}"'
-            f' stroke-linecap="round"{dash_attr}{op_attr}{tf_attr} />'
-        ]
+        parts = []
+        if shape.curve_offset != 0.0:
+            cx, cy = arrow_control_point(x1, y1, x2, y2, shape.curve_offset)
+            parts.append(
+                f'  <path d="M {x1:.2f} {y1:.2f} Q {cx:.2f} {cy:.2f} {x2:.2f} {y2:.2f}"'
+                f' fill="none" stroke={quoteattr(stroke)} stroke-width="{sw:.2f}"'
+                f' stroke-linecap="round"{dash_attr}{op_attr}{tf_attr} />'
+            )
+            from_end = (cx, cy)
+            from_start = (cx, cy)
+        else:
+            parts.append(
+                f'  <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}"'
+                f' stroke={quoteattr(stroke)} stroke-width="{sw:.2f}"'
+                f' stroke-linecap="round"{dash_attr}{op_attr}{tf_attr} />'
+            )
+            from_end = (x1, y1)
+            from_start = (x2, y2)
         if shape.end_arrow == 'arrow':
-            parts.append(_arrowhead_svg(x2, y2, x1, y1, stroke, sw, opacity))
+            parts.append(_arrowhead_svg(x2, y2, from_end[0], from_end[1], stroke, sw, opacity))
         if shape.start_arrow == 'arrow':
-            parts.append(_arrowhead_svg(x1, y1, x2, y2, stroke, sw, opacity))
+            parts.append(_arrowhead_svg(x1, y1, from_start[0], from_start[1], stroke, sw, opacity))
+        if shape.text:
+            mx, my = arrow_midpoint(x1, y1, x2, y2, shape.curve_offset)
+            fs = max(12.0, shape.font_size - 4.0)
+            parts.append(
+                f'  <text x="{mx:.2f}" y="{my + fs * 0.35:.2f}" text-anchor="middle"'
+                f' fill={quoteattr(stroke)} font-family="sans-serif"'
+                f' font-size="{fs:.2f}"{op_attr}>{escape(shape.text)}</text>'
+            )
         return '\n'.join(parts)
 
     if shape.type == ShapeType.FREEHAND:
@@ -153,23 +174,33 @@ def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
     )
 
     if shape.type == ShapeType.RECTANGLE:
-        return f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"{common} />'
-
-    if shape.type == ShapeType.ELLIPSE:
+        body = f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"{common} />'
+    elif shape.type == ShapeType.ELLIPSE:
         cx = x1 + w / 2.0
         cy = y1 + h / 2.0
-        return (
+        body = (
             f'  <ellipse cx="{cx:.2f}" cy="{cy:.2f}"'
             f' rx="{w / 2.0:.2f}" ry="{h / 2.0:.2f}"{common} />'
         )
-
-    if shape.type == ShapeType.DIAMOND:
+    elif shape.type == ShapeType.DIAMOND:
         mx = x1 + w / 2.0
         my = y1 + h / 2.0
         pts = f'{mx:.2f},{y1:.2f} {x2:.2f},{my:.2f} {mx:.2f},{y2:.2f} {x1:.2f},{my:.2f}'
-        return f'  <polygon points="{pts}"{common} />'
+        body = f'  <polygon points="{pts}"{common} />'
+    else:
+        return ''
 
-    return ''
+    if shape.text:
+        cx = x1 + w / 2.0
+        cy = y1 + h / 2.0
+        fs = max(10.0, shape.font_size - 2.0)
+        label = (
+            f'\n  <text x="{cx:.2f}" y="{cy + fs * 0.35:.2f}" text-anchor="middle"'
+            f' fill={quoteattr(stroke)} font-family="sans-serif"'
+            f' font-size="{fs:.2f}"{op_attr}{tf_attr}>{escape(shape.text)}</text>'
+        )
+        return body + label
+    return body
 
 
 def export_svg_string(

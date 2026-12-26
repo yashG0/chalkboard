@@ -217,6 +217,21 @@ class ReorderShapesCommand(Command):
         document.reorder_by_ids(self._before_order)
 
 
+class ChangeCurveCommand(Command):
+    """Updates an arrow's ``curve_offset``."""
+
+    def __init__(self, shape_id: str, before: float, after: float):
+        self._shape_id = shape_id
+        self._before = before
+        self._after = after
+
+    def do(self, document: Document) -> None:
+        document.apply([UpdateShape(shape_id=self._shape_id, fields={'curve_offset': self._after})])
+
+    def undo(self, document: Document) -> None:
+        document.apply([UpdateShape(shape_id=self._shape_id, fields={'curve_offset': self._before})])
+
+
 class History:
     """Bounded undo/redo command stack."""
 

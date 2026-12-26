@@ -16,6 +16,7 @@ _UPDATABLE_FIELDS = frozenset({
     'height',
     'rotation',
     'z_index',
+    'curve_offset',
     'style',
     'points',
     'text',
@@ -243,32 +244,36 @@ class Document:
         self._update_bindings_internal(moved_ids)
 
     def _update_bindings_internal(self, moved_ids: set[str] | None = None) -> None:
-        from .geometry import shape_center
+        from .geometry import anchor_point_toward, shape_center
 
         for shape in self.shapes:
             if shape.type not in (ShapeType.ARROW, ShapeType.LINE):
                 continue
             start_x, start_y = shape.x, shape.y
             end_x, end_y = shape.x + shape.width, shape.y + shape.height
+            start_target = self.get_shape(shape.start_binding) if shape.start_binding else None
+            end_target = self.get_shape(shape.end_binding) if shape.end_binding else None
             changed = False
-            clear_start = False
-            clear_end = False
+            clear_start = bool(shape.start_binding and start_target is None)
+            clear_end = bool(shape.end_binding and end_target is None)
 
-            if shape.start_binding and (moved_ids is None or shape.start_binding in moved_ids):
-                target = self.get_shape(shape.start_binding)
-                if target is not None:
-                    start_x, start_y = shape_center(target)
-                    changed = True
-                else:
-                    clear_start = True
+            if start_target is not None and (
+                moved_ids is None
+                or shape.start_binding in moved_ids
+                or (shape.end_binding is not None and shape.end_binding in moved_ids)
+            ):
+                ref = shape_center(end_target) if end_target is not None else (end_x, end_y)
+                start_x, start_y = anchor_point_toward(start_target, ref[0], ref[1])
+                changed = True
 
-            if shape.end_binding and (moved_ids is None or shape.end_binding in moved_ids):
-                target = self.get_shape(shape.end_binding)
-                if target is not None:
-                    end_x, end_y = shape_center(target)
-                    changed = True
-                else:
-                    clear_end = True
+            if end_target is not None and (
+                moved_ids is None
+                or shape.end_binding in moved_ids
+                or (shape.start_binding is not None and shape.start_binding in moved_ids)
+            ):
+                ref = shape_center(start_target) if start_target is not None else (start_x, start_y)
+                end_x, end_y = anchor_point_toward(end_target, ref[0], ref[1])
+                changed = True
 
             if changed:
                 shape.x = start_x

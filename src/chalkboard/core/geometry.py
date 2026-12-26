@@ -129,3 +129,101 @@ def set_shape_bounds(
         shape.y = y1
         shape.width = x2 - x1
         shape.height = y2 - y1
+
+
+def arrow_control_point(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    curve_offset: float,
+) -> tuple[float, float]:
+    """Return the quadratic Bezier control point for a curved arrow."""
+    mx = (x1 + x2) / 2.0
+    my = (y1 + y2) / 2.0
+    if curve_offset == 0.0:
+        return (mx, my)
+    dx = x2 - x1
+    dy = y2 - y1
+    length = math.hypot(dx, dy)
+    if length == 0.0:
+        return (mx, my)
+    # Unit normal perpendicular to chord
+    nx = -dy / length
+    ny = dx / length
+    return (mx + nx * curve_offset, my + ny * curve_offset)
+
+
+def arrow_midpoint(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    curve_offset: float,
+) -> tuple[float, float]:
+    """Return the point at ``t = 0.5`` on the arrow's quadratic Bezier curve."""
+    cx, cy = arrow_control_point(x1, y1, x2, y2, curve_offset)
+    return (
+        0.25 * x1 + 0.5 * cx + 0.25 * x2,
+        0.25 * y1 + 0.5 * cy + 0.25 * y2,
+    )
+
+
+def project_curve_offset(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    px: float,
+    py: float,
+) -> float:
+    """Compute signed ``curve_offset`` placing the curve midpoint near ``(px, py)``."""
+    dx = x2 - x1
+    dy = y2 - y1
+    length = math.hypot(dx, dy)
+    if length == 0.0:
+        return 0.0
+    mx = (x1 + x2) / 2.0
+    my = (y1 + y2) / 2.0
+    nx = -dy / length
+    ny = dx / length
+    # Midpoint moves by 0.5 * curve_offset along normal, so multiply projection by 2
+    return ((px - mx) * nx + (py - my) * ny) * 2.0
+
+
+def anchor_point_toward(
+    target: Shape,
+    toward_x: float,
+    toward_y: float,
+    gap: float = 4.0,
+) -> tuple[float, float]:
+    """Return a point on ``target``'s border facing ``(toward_x, toward_y)``."""
+    cx, cy = shape_center(target)
+    lx, ly = rotate_point(toward_x, toward_y, cx, cy, -target.rotation)
+    dx = lx - cx
+    dy = ly - cy
+    if dx == 0.0 and dy == 0.0:
+        return (cx, cy)
+
+    x1, y1, x2, y2 = target.normalized_bounds()
+    rx = max(1.0, (x2 - x1) / 2.0)
+    ry = max(1.0, (y2 - y1) / 2.0)
+
+    if target.type == ShapeType.ELLIPSE:
+        denom = math.hypot(dx / rx, dy / ry)
+        t = 1.0 / denom if denom > 0.0 else 0.0
+    elif target.type == ShapeType.DIAMOND:
+        denom = abs(dx) / rx + abs(dy) / ry
+        t = 1.0 / denom if denom > 0.0 else 0.0
+    else:
+        tx = rx / abs(dx) if dx != 0.0 else float('inf')
+        ty = ry / abs(dy) if dy != 0.0 else float('inf')
+        t = min(tx, ty)
+
+    dist = math.hypot(dx * t, dy * t)
+    if dist > 0.0 and gap > 0.0:
+        t *= (dist + gap) / dist
+
+    bx = cx + dx * t
+    by = cy + dy * t
+    return rotate_point(bx, by, cx, cy, target.rotation)
