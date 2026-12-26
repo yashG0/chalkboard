@@ -6,12 +6,13 @@
 
 from pathlib import Path
 
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .canvas.text_overlay import TextEditorOverlay
 from .canvas.tools import Tool
 from .canvas.widget import ChalkboardCanvas
 from .core.document import Document
+from .hud.export_dialog import show_export_dialog
 from .io.json import (
     FILE_EXTENSION,
     DocumentError,
@@ -21,6 +22,7 @@ from .io.json import (
     save_document,
     save_recovery,
 )
+from .io.png import export_png_bytes
 
 AUTOSAVE_INTERVAL_SECONDS = 30
 
@@ -88,6 +90,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._add_action('open', lambda *_: self._confirm_discard(self._prompt_open))
         self._add_action('save', lambda *_: self.save_current())
         self._add_action('save-as', lambda *_: self._prompt_save_as())
+        self._add_action('export', lambda *_: self._open_export_dialog())
+        self._add_action('copy-png', lambda *_: self._copy_as_png())
 
         app = self.get_application()
         if app is not None:
@@ -95,6 +99,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             app.set_accels_for_action('win.open', ['<control>o'])
             app.set_accels_for_action('win.save', ['<control>s'])
             app.set_accels_for_action('win.save-as', ['<control><shift>s'])
+            app.set_accels_for_action('win.export', ['<control>e'])
 
     def _add_action(self, name: str, callback) -> None:
         action = Gio.SimpleAction.new(name, None)
@@ -327,6 +332,21 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.add_response('ok', 'OK')
         dialog.set_default_response('ok')
         dialog.present(self)
+
+    def _open_export_dialog(self) -> None:
+        dark = Adw.StyleManager.get_default().get_dark()
+        show_export_dialog(self, self.canvas.document, dark=dark, on_error=self._show_error)
+
+    def _copy_as_png(self) -> None:
+        try:
+            dark = Adw.StyleManager.get_default().get_dark()
+            png_data = export_png_bytes(self.canvas.document, scale=2, transparent=False, dark=dark)
+            texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(png_data))
+            display = self.get_display()
+            if display is not None:
+                display.get_clipboard().set_texture(texture)
+        except Exception as exc:
+            self._show_error('Could Not Copy PNG', str(exc))
 
     def _on_close_request(self, _window) -> bool:
         if self._allow_close or not self._dirty:

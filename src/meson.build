@@ -64,6 +64,7 @@ install_data(chalkboard_canvas_sources, install_dir: moduledir / 'canvas')
 
 chalkboard_hud_sources = [
   'chalkboard/hud/__init__.py',
+  'chalkboard/hud/export_dialog.py',
 ]
 
 install_data(chalkboard_hud_sources, install_dir: moduledir / 'hud')
@@ -71,6 +72,8 @@ install_data(chalkboard_hud_sources, install_dir: moduledir / 'hud')
 chalkboard_io_sources = [
   'chalkboard/io/__init__.py',
   'chalkboard/io/json.py',
+  'chalkboard/io/png.py',
+  'chalkboard/io/svg.py',
 ]
 
 install_data(chalkboard_io_sources, install_dir: moduledir / 'io')

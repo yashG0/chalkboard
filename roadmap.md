@@ -225,13 +225,13 @@ Users can save boards, close the application, and reopen their work reliably.
 
 ### Tasks
 
-- [ ] Implement SVG export.
-- [ ] Implement PNG export.
-- [ ] Support multiple PNG scales (1x, 2x, 3x).
-- [ ] Support transparent backgrounds.
-- [ ] Add export dialogs.
-- [ ] Add clipboard support.
-- [ ] Test exported documents with external viewers.
+- [x] Implement SVG export.
+- [x] Implement PNG export.
+- [x] Support multiple PNG scales (1x, 2x, 3x).
+- [x] Support transparent backgrounds.
+- [x] Add export dialogs.
+- [x] Add clipboard support.
+- [x] Test exported documents with external viewers.
 
 ### Expected result
 

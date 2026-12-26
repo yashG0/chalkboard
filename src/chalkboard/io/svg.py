@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""GTK-independent SVG document exporter."""
+
+import math
+from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
+
+from ..core.document import Document
+from ..core.freehand import smooth_midpoint_curves
+from ..core.geometry import shape_center
+from ..core.shape import Shape, ShapeType
+from ..core.style import StrokeStyle
+
+DEFAULT_EXPORT_PADDING = 24.0
+_DEFAULT_LIGHT_BG = '#fafafa'
+_DEFAULT_DARK_BG = '#1e1e20'
+_DEFAULT_DARK_STROKE = '#f0f0f2'
+_DEFAULT_LIGHT_HEX = {'#222222', '#222', '#1e1e1e', '#000000', '#000'}
+
+
+def compute_export_bounds(
+    shapes: list[Shape],
+    padding: float = DEFAULT_EXPORT_PADDING,
+) -> tuple[float, float, float, float]:
+    """Return ``(min_x, min_y, max_x, max_y)`` enclosing all shapes with padding."""
+    if not shapes:
+        return (0.0, 0.0, 800.0, 600.0)
+    boxes = [s.bounding_box() for s in shapes]
+    return (
+        min(b[0] for b in boxes) - padding,
+        min(b[1] for b in boxes) - padding,
+        max(b[2] for b in boxes) + padding,
+        max(b[3] for b in boxes) + padding,
+    )
+
+
+def _stroke_color(color: str | None, dark: bool) -> str:
+    if not color or color.strip().lower() == 'transparent':
+        return 'none'
+    if dark and color.strip().lower() in _DEFAULT_LIGHT_HEX:
+        return _DEFAULT_DARK_STROKE
+    return color
+
+
+def _fill_color(color: str | None) -> str:
+    if not color or color.strip().lower() == 'transparent':
+        return 'none'
+    return color
+
+
+def _dasharray_attr(stroke_style: StrokeStyle, stroke_width: float) -> str:
+    w = max(1.0, stroke_width)
+    if stroke_style == StrokeStyle.DASHED:
+        return f' stroke-dasharray="{w * 4.0:.2f} {w * 2.5:.2f}"'
+    if stroke_style == StrokeStyle.DOTTED:
+        return f' stroke-dasharray="0.01 {w * 2.2:.2f}"'
+    return ''
+
+
+def _transform_attr(shape: Shape) -> str:
+    if shape.rotation == 0.0:
+        return ''
+    cx, cy = shape_center(shape)
+    deg = math.degrees(shape.rotation)
+    return f' transform="rotate({deg:.3f} {cx:.2f} {cy:.2f})"'
+
+
+def _arrowhead_svg(
+    tip_x: float,
+    tip_y: float,
+    from_x: float,
+    from_y: float,
+    stroke: str,
+    stroke_width: float,
+    opacity: float,
+) -> str:
+    angle = math.atan2(tip_y - from_y, tip_x - from_x)
+    length = max(10.0, stroke_width * 4.2)
+    spread = math.radians(27.0)
+    ax = tip_x - length * math.cos(angle - spread)
+    ay = tip_y - length * math.sin(angle - spread)
+    bx = tip_x - length * math.cos(angle + spread)
+    by = tip_y - length * math.sin(angle + spread)
+    op = f' opacity="{opacity:.3f}"' if opacity < 1.0 else ''
+    return (
+        f'  <polyline points="{ax:.2f},{ay:.2f} {tip_x:.2f},{tip_y:.2f} {bx:.2f},{by:.2f}"'
+        f' fill="none" stroke={quoteattr(stroke)} stroke-width="{stroke_width:.2f}"'
+        f' stroke-linecap="round" stroke-linejoin="round"{op} />'
+    )
+
+
+def _shape_to_svg(shape: Shape, *, dark: bool = False) -> str:
+    stroke = _stroke_color(shape.style.stroke, dark)
+    fill = _fill_color(shape.style.fill)
+    sw = shape.style.stroke_width
+    opacity = shape.style.opacity
+    op_attr = f' opacity="{opacity:.3f}"' if opacity < 1.0 else ''
+    dash_attr = _dasharray_attr(shape.style.stroke_style, sw)
+    tf_attr = _transform_attr(shape)
+
+    if shape.type in (ShapeType.LINE, ShapeType.ARROW):
+        x1, y1 = shape.x, shape.y
+        x2, y2 = shape.x + shape.width, shape.y + shape.height
+        parts = [
+            f'  <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}"'
+            f' stroke={quoteattr(stroke)} stroke-width="{sw:.2f}"'
+            f' stroke-linecap="round"{dash_attr}{op_attr}{tf_attr} />'
+        ]
+        if shape.end_arrow == 'arrow':
+            parts.append(_arrowhead_svg(x2, y2, x1, y1, stroke, sw, opacity))
+        if shape.start_arrow == 'arrow':
+            parts.append(_arrowhead_svg(x1, y1, x2, y2, stroke, sw, opacity))
+        return '\n'.join(parts)
+
+    if shape.type == ShapeType.FREEHAND:
+        pts = shape.world_points()
+        if len(pts) < 2:
+            return ''
+        d_parts = [f'M {pts[0][0]:.2f} {pts[0][1]:.2f}']
+        for (cx, cy), (ex, ey) in smooth_midpoint_curves(pts):
+            d_parts.append(f'Q {cx:.2f} {cy:.2f} {ex:.2f} {ey:.2f}')
+        d = ' '.join(d_parts)
+        return (
+            f'  <path d="{d}" fill="none" stroke={quoteattr(stroke)}'
+            f' stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
+            f'{dash_attr}{op_attr}{tf_attr} />'
+        )
+
+    if shape.type == ShapeType.TEXT:
+        if not shape.text:
+            return ''
+        lines = shape.text.splitlines()
+        tspans = []
+        for idx, line in enumerate(lines):
+            dy = '0' if idx == 0 else f'{shape.font_size * 1.3:.2f}'
+            tspans.append(f'<tspan x="{shape.x:.2f}" dy="{dy}">{escape(line)}</tspan>')
+        baseline_y = shape.y + shape.font_size
+        return (
+            f'  <text x="{shape.x:.2f}" y="{baseline_y:.2f}"'
+            f' fill={quoteattr(stroke)} font-family="sans-serif"'
+            f' font-size="{shape.font_size:.2f}"{op_attr}{tf_attr}>'
+            + ''.join(tspans)
+            + '</text>'
+        )
+
+    x1, y1, x2, y2 = shape.normalized_bounds()
+    w = x2 - x1
+    h = y2 - y1
+    common = (
+        f' fill={quoteattr(fill)} stroke={quoteattr(stroke)}'
+        f' stroke-width="{sw:.2f}" stroke-linejoin="round"'
+        f'{dash_attr}{op_attr}{tf_attr}'
+    )
+
+    if shape.type == ShapeType.RECTANGLE:
+        return f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"{common} />'
+
+    if shape.type == ShapeType.ELLIPSE:
+        cx = x1 + w / 2.0
+        cy = y1 + h / 2.0
+        return (
+            f'  <ellipse cx="{cx:.2f}" cy="{cy:.2f}"'
+            f' rx="{w / 2.0:.2f}" ry="{h / 2.0:.2f}"{common} />'
+        )
+
+    if shape.type == ShapeType.DIAMOND:
+        mx = x1 + w / 2.0
+        my = y1 + h / 2.0
+        pts = f'{mx:.2f},{y1:.2f} {x2:.2f},{my:.2f} {mx:.2f},{y2:.2f} {x1:.2f},{my:.2f}'
+        return f'  <polygon points="{pts}"{common} />'
+
+    return ''
+
+
+def export_svg_string(
+    document: Document,
+    *,
+    transparent: bool = False,
+    dark: bool = False,
+    padding: float = DEFAULT_EXPORT_PADDING,
+) -> str:
+    """Render ``document`` as a standalone SVG XML string."""
+    min_x, min_y, max_x, max_y = compute_export_bounds(document.shapes, padding=padding)
+    width = max(1.0, max_x - min_x)
+    height = max(1.0, max_y - min_y)
+
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg"'
+            f' viewBox="{min_x:.2f} {min_y:.2f} {width:.2f} {height:.2f}"'
+            f' width="{width:.2f}" height="{height:.2f}">'
+        ),
+    ]
+    if not transparent:
+        bg = _DEFAULT_DARK_BG if dark else _DEFAULT_LIGHT_BG
+        lines.append(
+            f'  <rect x="{min_x:.2f}" y="{min_y:.2f}"'
+            f' width="{width:.2f}" height="{height:.2f}" fill="{bg}" />'
+        )
+
+    for shape in document.shapes:
+        svg_shape = _shape_to_svg(shape, dark=dark)
+        if svg_shape:
+            lines.append(svg_shape)
+
+    lines.append('</svg>')
+    return '\n'.join(lines) + '\n'
+
+
+def export_svg(
+    path: str | Path,
+    document: Document,
+    *,
+    transparent: bool = False,
+    dark: bool = False,
+    padding: float = DEFAULT_EXPORT_PADDING,
+) -> None:
+    """Write ``document`` to ``path`` as an SVG file."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        export_svg_string(document, transparent=transparent, dark=dark, padding=padding),
+        encoding='utf-8',
+    )
