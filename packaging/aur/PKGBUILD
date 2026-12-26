@@ -1,0 +1,47 @@
+# Maintainer: Yash Gaurkar <https://github.com/yashG0>
+pkgname=chalkboard
+pkgver=2.3.0
+pkgrel=1
+pkgdesc='Fast, offline-first native infinite whiteboard for Linux (GTK4/Libadwaita)'
+arch=('any')
+url='https://chalkboard.yashgaurkar.me/'
+license=('GPL-3.0-or-later')
+depends=(
+    'glib2'
+    'gtk4'
+    'hicolor-icon-theme'
+    'libadwaita'
+    'pango'
+    'python'
+    'python-cairo'
+    'python-gobject'
+    'shared-mime-info'
+)
+makedepends=(
+    'gettext'
+    'glib2-devel'
+    'meson'
+    'ninja'
+)
+checkdepends=(
+    'appstream'
+    'desktop-file-utils'
+)
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/yashG0/chalkboard/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('d448ff454aab464f1a9f6f1de7f3fb7b385694d9f1a83e24353a50acf03be4b1')
+
+build() {
+    arch-meson "${pkgname}-${pkgver}" build
+    meson compile -C build
+}
+
+check() {
+    meson test -C build --print-errorlogs
+}
+
+package() {
+    meson install -C build --destdir "${pkgdir}"
+    install -Dm644 "${pkgname}-${pkgver}/COPYING" "${pkgdir}/usr/share/licenses/${pkgname}/COPYING"
+    install -Dm644 "${pkgname}-${pkgver}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 "${pkgname}-${pkgver}/RELEASE_NOTES.md" "${pkgdir}/usr/share/doc/${pkgname}/RELEASE_NOTES.md"
+}

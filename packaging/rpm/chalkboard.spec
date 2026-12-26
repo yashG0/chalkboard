@@ -1,0 +1,69 @@
+Name:           chalkboard
+Version:        2.3.0
+Release:        1%{?dist}
+Summary:        Fast, offline-first native infinite whiteboard for Linux
+
+License:        GPL-3.0-or-later
+URL:            https://chalkboard.yashgaurkar.me/
+Source0:        https://github.com/yashG0/chalkboard/archive/refs/tags/v%{version}.tar.gz
+BuildArch:      noarch
+
+BuildRequires:  meson >= 1.0.0
+BuildRequires:  ninja-build
+BuildRequires:  gettext
+BuildRequires:  glib2-devel
+BuildRequires:  python3-devel
+BuildRequires:  python3-gobject
+BuildRequires:  python3-cairo
+BuildRequires:  gtk4
+BuildRequires:  libadwaita
+BuildRequires:  pango
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+
+Requires:       python3
+Requires:       python3-gobject
+Requires:       python3-cairo
+Requires:       gtk4
+Requires:       libadwaita
+Requires:       pango
+Requires:       hicolor-icon-theme
+Requires:       shared-mime-info
+
+%description
+Chalkboard is a lightweight, offline-first native infinite whiteboard and
+diagramming application for Linux, built with Python, GTK4, and Libadwaita.
+Draw rounded shapes, curved arrows with border anchoring and transparent-cutout
+labels, inline multi-line Pango-measured text, pressure-sensitive freehand
+strokes, frames, sticky notes, and organic sketchy diagrams with zero accounts
+or cloud dependencies.
+
+%prep
+%autosetup -n %{name}-%{version}
+
+%build
+%meson
+%meson_build
+
+%install
+%meson_install
+
+%check
+%meson_test
+
+%files
+%license COPYING
+%doc README.md RELEASE_NOTES.md
+%{_bindir}/chalkboard
+%{_datadir}/chalkboard/
+%{_datadir}/applications/me.yashgaurkar.Chalkboard.desktop
+%{_datadir}/metainfo/me.yashgaurkar.Chalkboard.metainfo.xml
+%{_datadir}/glib-2.0/schemas/me.yashgaurkar.Chalkboard.gschema.xml
+%{_datadir}/mime/packages/me.yashgaurkar.Chalkboard.xml
+%{_datadir}/dbus-1/services/me.yashgaurkar.Chalkboard.service
+%{_datadir}/icons/hicolor/scalable/apps/me.yashgaurkar.Chalkboard.svg
+%{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
+
+%changelog
+* Sat Dec 26 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.3.0-1
+- Initial Fedora Copr package for Chalkboard 2.3.0
