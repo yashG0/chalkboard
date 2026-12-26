@@ -195,19 +195,19 @@ Users can create diagrams, annotations, and freeform sketches.
 
 ### Tasks
 
-- [ ] Finalize the JSON document structure.
-- [ ] Implement serialization.
-- [ ] Implement deserialization.
-- [ ] Add schema versioning.
-- [ ] Implement new document creation.
-- [ ] Implement opening documents.
-- [ ] Implement saving documents.
-- [ ] Implement Save As.
-- [ ] Track unsaved changes.
-- [ ] Add save confirmation when necessary.
-- [ ] Implement automatic recovery.
-- [ ] Handle malformed or unsupported documents.
-- [ ] Add persistence tests.
+- [x] Finalize the JSON document structure.
+- [x] Implement serialization.
+- [x] Implement deserialization.
+- [x] Add schema versioning.
+- [x] Implement new document creation.
+- [x] Implement opening documents.
+- [x] Implement saving documents.
+- [x] Implement Save As.
+- [x] Track unsaved changes.
+- [x] Add save confirmation when necessary.
+- [x] Implement automatic recovery.
+- [x] Handle malformed or unsupported documents.
+- [x] Add persistence tests.
 
 ### Expected result
 

@@ -70,6 +70,7 @@ install_data(chalkboard_hud_sources, install_dir: moduledir / 'hud')
 
 chalkboard_io_sources = [
   'chalkboard/io/__init__.py',
+  'chalkboard/io/json.py',
 ]
 
 install_data(chalkboard_io_sources, install_dir: moduledir / 'io')
