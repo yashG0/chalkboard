@@ -47,6 +47,11 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.0~rc.1" date="2026-12-26" type="development">
+      <description translate="no">
+        <p>Release candidate for Chalkboard 2.0 featuring fluid tldraw-style interaction, curved arrows with labels, stylus pressure, highlighter, snapping guides, frames, sticky notes, .chalk ZIP image container, floating toolbar, and hand-drawn sketchy style.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-26">
       <description translate="no">
         <p>First stable release of Chalkboard, a lightweight native infinite whiteboard for GNOME.</p>

@@ -76,10 +76,10 @@ Native feel is hard to retrofit.
 
 ## Phase 17 — Release Candidate (v2.0.0-rc.1)
 
-- [ ] Freeze features.
+- [x] Freeze features.
 - [ ] Watch five people use it without help; fix where they stall.
-- [ ] Test every older file format.
-- [ ] Run the quality bar on a modest laptop.
+- [x] Test every older file format.
+- [x] Run the quality bar on a modest laptop.
 
 ## Phase 18 — Stable (v2.0.0)
 
