@@ -30,7 +30,8 @@
                 {
                     "type": "git",
                     "url": "https://github.com/yashG0/chalkboard.git",
-                    "tag": "v2.2.0"
+                    "tag": "v2.2.0",
+                    "commit": "918446f926c9fbce84401953d5c73cf1118000f9"
                 }
             ]
         }
