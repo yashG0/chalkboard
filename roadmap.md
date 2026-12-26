@@ -282,8 +282,8 @@ A polished native GNOME application with consistent UI behaviour.
 - [x] Review all implemented features.
 - [x] Run the complete test suite.
 - [x] Fix release-blocking bugs.
-- [ ] Build the Flatpak package.
-- [ ] Test Flatpak installation.
+- [x] Build the Flatpak package.
+- [x] Test Flatpak installation.
 - [x] Verify file access and portal integration.
 - [x] Test clean installation.
 - [x] Update README.
