@@ -230,6 +230,7 @@ class ChalkboardApplication(Adw.Application):
             issue_url='https://github.com/yashG0/chalkboard/issues',
             license_type=Gtk.License.GPL_3_0,
         )
+        about.add_link(_('GitHub Repository'), 'https://github.com/yashG0/chalkboard')
         about.present(self.props.active_window)
 
     def on_shortcuts_action(self, *args):
