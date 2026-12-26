@@ -394,12 +394,54 @@ def _draw_wrapped_shape_text(
 
 
 def _rounded_rect_path(cr: cairo.Context, x: float, y: float, w: float, h: float, radius: float) -> None:
-    rad = min(radius, w / 2.0, h / 2.0)
+    rad = max(0.0, min(radius, w / 2.0, h / 2.0))
+    if rad <= 0.0:
+        cr.rectangle(x, y, w, h)
+        return
     cr.new_sub_path()
     cr.arc(x + w - rad, y + rad, rad, -math.pi / 2.0, 0.0)
     cr.arc(x + w - rad, y + h - rad, rad, 0.0, math.pi / 2.0)
     cr.arc(x + rad, y + h - rad, rad, math.pi / 2.0, math.pi)
     cr.arc(x + rad, y + rad, rad, math.pi, 3.0 * math.pi / 2.0)
+    cr.close_path()
+
+
+def _rounded_polygon_path(
+    cr: cairo.Context,
+    points: list[tuple[float, float]],
+    radius: float,
+) -> None:
+    n = len(points)
+    if n < 3 or radius <= 0.0:
+        if points:
+            cr.move_to(*points[0])
+            for pt in points[1:]:
+                cr.line_to(*pt)
+            cr.close_path()
+        return
+
+    corners: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+    for i in range(n):
+        prev_pt = points[(i - 1) % n]
+        cur_pt = points[i]
+        next_pt = points[(i + 1) % n]
+        v1x, v1y = prev_pt[0] - cur_pt[0], prev_pt[1] - cur_pt[1]
+        v2x, v2y = next_pt[0] - cur_pt[0], next_pt[1] - cur_pt[1]
+        len1 = math.hypot(v1x, v1y)
+        len2 = math.hypot(v2x, v2y)
+        if len1 <= 1e-6 or len2 <= 1e-6:
+            corners.append((cur_pt, cur_pt, cur_pt))
+            continue
+        r = min(radius, len1 * 0.25, len2 * 0.25)
+        p_in = (cur_pt[0] + v1x / len1 * r, cur_pt[1] + v1y / len1 * r)
+        p_out = (cur_pt[0] + v2x / len2 * r, cur_pt[1] + v2y / len2 * r)
+        corners.append((p_in, cur_pt, p_out))
+
+    cr.new_path()
+    cr.move_to(*corners[0][0])
+    for p_in, ctrl, p_out in corners:
+        cr.line_to(*p_in)
+        _quad_to_cubic(cr, p_in[0], p_in[1], ctrl[0], ctrl[1], p_out[0], p_out[1])
     cr.close_path()
 
 
@@ -616,11 +658,12 @@ def draw_shape(
     _build_box_path(cr, shape.type, min_x, min_y, w, h)
 
     if shape.type == ShapeType.FRAME:
-        # Subtle tinted backdrop + rounded dashed/solid frame + title caption
+        # Subtle tinted backdrop + rounded frame + title caption
         bg = (1.0, 1.0, 1.0, 0.03 * opacity) if dark else (0.0, 0.0, 0.0, 0.025 * opacity)
         border = (1.0, 1.0, 1.0, 0.28 * opacity) if dark else (0.0, 0.0, 0.0, 0.28 * opacity)
+        frame_r = min(10.0, w * 0.2, h * 0.2)
         cr.new_path()
-        cr.rectangle(min_x, min_y, w, h)
+        _rounded_rect_path(cr, min_x, min_y, w, h, frame_r)
         cr.set_source_rgba(*bg)
         cr.fill_preserve()
         cr.set_source_rgba(*border)
@@ -643,14 +686,15 @@ def draw_shape(
         return
 
     if shape.type == ShapeType.NOTE:
+        note_r = min(6.0, w * 0.15, h * 0.15)
         # Soft drop shadow
         cr.new_path()
         cr.set_source_rgba(0.0, 0.0, 0.0, 0.16 * opacity)
-        cr.rectangle(min_x + 3.0, min_y + 4.0, w, h)
+        _rounded_rect_path(cr, min_x + 3.0, min_y + 4.0, w, h, note_r)
         cr.fill()
         # Sticky note body
         note_fill = fill_rgba if fill_rgba is not None else (0.988, 0.945, 0.569, 1.0)
-        cr.rectangle(min_x, min_y, w, h)
+        _rounded_rect_path(cr, min_x, min_y, w, h, note_r)
         cr.set_source_rgba(note_fill[0], note_fill[1], note_fill[2], note_fill[3] * opacity)
         cr.fill_preserve()
         cr.set_source_rgba(0.0, 0.0, 0.0, 0.15 * opacity)
@@ -720,7 +764,7 @@ def _build_box_path(
     h: float,
 ) -> None:
     if shape_type == ShapeType.RECTANGLE:
-        cr.rectangle(x, y, w, h)
+        _rounded_rect_path(cr, x, y, w, h, min(8.0, w * 0.2, h * 0.2))
     elif shape_type == ShapeType.ELLIPSE:
         cx = x + w / 2.0
         cy = y + h / 2.0
@@ -736,11 +780,11 @@ def _build_box_path(
     elif shape_type == ShapeType.DIAMOND:
         cx = x + w / 2.0
         cy = y + h / 2.0
-        cr.move_to(cx, y)
-        cr.line_to(x + w, cy)
-        cr.line_to(cx, y + h)
-        cr.line_to(x, cy)
-        cr.close_path()
+        _rounded_polygon_path(
+            cr,
+            [(cx, y), (x + w, cy), (cx, y + h), (x, cy)],
+            min(10.0, w * 0.12, h * 0.12),
+        )
 
 
 def draw_binding_preview(

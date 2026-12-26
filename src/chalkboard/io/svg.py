@@ -283,8 +283,10 @@ def _shape_to_svg(
 
     if shape.type == ShapeType.FRAME:
         title = escape(shape.text or 'Frame')
+        frame_r = min(10.0, w * 0.2, h * 0.2)
         return (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' rx="{frame_r:.2f}" ry="{frame_r:.2f}"'
             f' fill="rgba(0,0,0,0.03)" stroke="rgba(0,0,0,0.3)" stroke-width="1.5"{op_attr} />\n'
             f'  <text x="{x1:.2f}" y="{y1 - 10.0:.2f}" font-family="sans-serif"'
             f' font-weight="bold" font-size="11pt" fill="#444444"{op_attr}>{title}</text>'
@@ -292,8 +294,10 @@ def _shape_to_svg(
 
     if shape.type == ShapeType.NOTE:
         note_fill = fill if fill != 'none' else '#fff3a0'
+        note_r = min(6.0, w * 0.15, h * 0.15)
         body = (
             f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' rx="{note_r:.2f}" ry="{note_r:.2f}"'
             f' fill={quoteattr(note_fill)} stroke="rgba(0,0,0,0.15)" stroke-width="1.0"{op_attr}{tf_attr} />'
         )
         if shape.text:
@@ -301,7 +305,11 @@ def _shape_to_svg(
         return body
 
     if shape.type == ShapeType.RECTANGLE:
-        body = f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"{common} />'
+        rect_r = min(8.0, w * 0.2, h * 0.2)
+        body = (
+            f'  <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}"'
+            f' rx="{rect_r:.2f}" ry="{rect_r:.2f}"{common} />'
+        )
     elif shape.type == ShapeType.ELLIPSE:
         cx = x1 + w / 2.0
         cy = y1 + h / 2.0
@@ -312,8 +320,24 @@ def _shape_to_svg(
     elif shape.type == ShapeType.DIAMOND:
         mx = x1 + w / 2.0
         my = y1 + h / 2.0
-        pts = f'{mx:.2f},{y1:.2f} {x2:.2f},{my:.2f} {mx:.2f},{y2:.2f} {x1:.2f},{my:.2f}'
-        body = f'  <polygon points="{pts}"{common} />'
+        pts = [(mx, y1), (x2, my), (mx, y2), (x1, my)]
+        diam_r = min(10.0, w * 0.12, h * 0.12)
+        segs = []
+        for i in range(4):
+            prev_pt = pts[(i - 1) % 4]
+            cur_pt = pts[i]
+            next_pt = pts[(i + 1) % 4]
+            v1x, v1y = prev_pt[0] - cur_pt[0], prev_pt[1] - cur_pt[1]
+            v2x, v2y = next_pt[0] - cur_pt[0], next_pt[1] - cur_pt[1]
+            len1 = math.hypot(v1x, v1y)
+            len2 = math.hypot(v2x, v2y)
+            r = min(diam_r, len1 * 0.25, len2 * 0.25) if len1 > 1e-6 and len2 > 1e-6 else 0.0
+            p_in = (cur_pt[0] + v1x / len1 * r, cur_pt[1] + v1y / len1 * r) if r > 0 else cur_pt
+            p_out = (cur_pt[0] + v2x / len2 * r, cur_pt[1] + v2y / len2 * r) if r > 0 else cur_pt
+            segs.append(f'{"M" if i == 0 else "L"} {p_in[0]:.2f} {p_in[1]:.2f}')
+            if r > 0:
+                segs.append(f'Q {cur_pt[0]:.2f} {cur_pt[1]:.2f} {p_out[0]:.2f} {p_out[1]:.2f}')
+        body = f'  <path d="{" ".join(segs)} Z"{common} />'
     else:
         return ''
 
