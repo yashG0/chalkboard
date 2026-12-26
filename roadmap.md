@@ -308,15 +308,15 @@ A release candidate ready for wider testing.
 
 ### Tasks
 
-- [ ] Complete release testing.
-- [ ] Fix critical bugs.
-- [ ] Freeze new features.
-- [ ] Verify document compatibility.
-- [ ] Build the final Flatpak.
-- [ ] Perform a clean installation test.
-- [ ] Finalize documentation.
-- [ ] Prepare release notes.
-- [ ] Create the Git tag.
+- [x] Complete release testing.
+- [x] Fix critical bugs.
+- [x] Freeze new features.
+- [x] Verify document compatibility.
+- [x] Build the final Flatpak.
+- [x] Perform a clean installation test.
+- [x] Finalize documentation.
+- [x] Prepare release notes.
+- [x] Create the Git tag.
 - [ ] Publish the release artifacts.
 - [ ] Prepare a Flathub submission.
 

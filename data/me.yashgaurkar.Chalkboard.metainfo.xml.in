@@ -28,6 +28,19 @@
   </branding>
 
   <releases>
+    <release version="1.0.0" date="2026-12-26">
+      <description translate="no">
+        <p>First stable release of Chalkboard, a lightweight native infinite whiteboard for GNOME.</p>
+        <ul>
+          <li>Infinite canvas with pan, zoom-to-cursor, floating zoom bar, and adaptive grid</li>
+          <li>Shapes, arrows with shape-to-shape bindings, smooth freehand drawing, inline text, and eraser</li>
+          <li>Multi/marquee selection, move, resize, rotate, nudge, undo/redo, and layer ordering</li>
+          <li>Style Inspector with palettes, stroke styles, width, and opacity controls</li>
+          <li>Versioned JSON persistence with atomic saves and automatic crash recovery</li>
+          <li>SVG and PNG (1x/2x/3x) export with transparent backgrounds and clipboard copy</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.1~rc.1" date="2026-12-26" type="development">
       <description translate="no">
         <p>Release candidate featuring infinite canvas, shapes, arrows with bindings, freehand drawing, inline text, undo/redo, JSON persistence, and SVG/PNG export.</p>
