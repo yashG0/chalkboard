@@ -114,6 +114,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.redo_button.connect('clicked', lambda *_: self.canvas.redo())
         self.connect('map', self._on_first_map)
         self.connect('close-request', self._on_close_request)
+        self.connect('notify::default-width', lambda *_: GLib.idle_add(self._reclamp_inspector))
+        self.connect('notify::default-height', lambda *_: GLib.idle_add(self._reclamp_inspector))
+        self.connect('notify::maximized', lambda *_: GLib.idle_add(self._reclamp_inspector))
 
         self._autosave_id = GLib.timeout_add_seconds(AUTOSAVE_INTERVAL_SECONDS, self._on_autosave)
         self._setup_responsive_layout()
@@ -128,8 +131,12 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     def _set_compact_layout(self, compact: bool) -> None:
         self._zoom_bar.set_margin_bottom(72 if compact else 14)
-        self._inspector.set_margin_bottom(128 if compact else 74)
+        self._inspector.set_bottom_reserve(128 if compact else 74)
         self._status_pill.set_visible(not compact)
+
+    def _reclamp_inspector(self) -> bool:
+        self._inspector.reclamp_to_viewport()
+        return False
 
     def show_toast(self, message: str) -> None:
         """Display a brief non-blocking toast notification."""

@@ -10,6 +10,7 @@ from ..core.style import (
     STROKE_PALETTE,
     TEXT_SIZE_PRESETS,
     StrokeStyle,
+    clamp_inspector_position,
     compute_active_choice,
     compute_active_swatch,
     compute_inspector_sections,
@@ -41,21 +42,69 @@ class PropertiesInspector(Gtk.Box):
         self._text_align_buttons: dict[str, Gtk.ToggleButton] = {}
         self.get_live_text = lambda: None
         self._sections: dict[str, list[Gtk.Widget]] = {}
+        self._pos_x: float = 14.0
+        self._pos_y: float = 14.0
+        self._drag_origin: tuple[float, float] = (14.0, 14.0)
+        self._bottom_reserve: float = 74.0
+        self._collapsed: bool = False
 
-        self.add_css_class('card')
+        self.add_css_class('chalkboard-dock')
         self.add_css_class('chalkboard-inspector')
         self.set_halign(Gtk.Align.START)
         self.set_valign(Gtk.Align.START)
         self.set_margin_start(14)
         self.set_margin_top(14)
-        self.set_margin_bottom(68)
-        self.set_size_request(210, -1)
+        self.set_margin_bottom(74)
+        self.set_size_request(218, -1)
+
+        # Lightweight draggable header bar with collapse/expand toggle
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header.add_css_class('chalkboard-inspector-header')
+        header.set_cursor_from_name('grab')
+
+        grip = Gtk.Image.new_from_icon_name('list-drag-handle-symbolic')
+        grip.add_css_class('dim-label')
+        grip.set_pixel_size(14)
+
+        title_lbl = Gtk.Label(label='Style', xalign=0.0, hexpand=True)
+        title_lbl.add_css_class('chalkboard-inspector-title')
+
+        self._collapse_btn = Gtk.Button.new_from_icon_name('pan-up-symbolic')
+        self._collapse_btn.add_css_class('flat')
+        self._collapse_btn.add_css_class('chalkboard-inspector-toggle')
+        self._collapse_btn.set_tooltip_text('Collapse Inspector')
+        self._collapse_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Collapse Inspector'])
+        self._collapse_btn.set_focus_on_click(False)
+        self._collapse_btn.connect('clicked', lambda *_: self.toggle_collapsed())
+
+        header.append(grip)
+        header.append(title_lbl)
+        header.append(self._collapse_btn)
+        self.append(header)
+
+        # Drag gesture on header bar to reposition without leaking to canvas
+        drag = Gtk.GestureDrag.new()
+        drag.set_button(1)
+        drag.connect('drag-begin', self._on_header_drag_begin, header)
+        drag.connect('drag-update', self._on_header_drag_update)
+        drag.connect('drag-end', lambda *_: header.set_cursor_from_name('grab'))
+        header.add_controller(drag)
+
+        # Consume stray clicks on the inspector panel so canvas underneath never reacts
+        click_sink = Gtk.GestureClick.new()
+        click_sink.set_button(0)
+        self.add_controller(click_sink)
+
+        self._header_sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        self._header_sep.add_css_class('chalkboard-inspector-sep')
+        self.append(self._header_sep)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_propagate_natural_height(True)
         scroller.set_propagate_natural_width(False)
         scroller.set_vexpand(False)
+        self._scroller = scroller
         self.append(scroller)
 
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -263,6 +312,64 @@ class PropertiesInspector(Gtk.Box):
     @property
     def has_content(self) -> bool:
         return self._has_content
+
+    @property
+    def collapsed(self) -> bool:
+        return self._collapsed
+
+    def set_bottom_reserve(self, reserve: float) -> None:
+        self._bottom_reserve = reserve
+        self.set_margin_bottom(int(round(reserve)))
+        self.reclamp_to_viewport()
+
+    def set_collapsed(self, collapsed: bool) -> None:
+        self._collapsed = bool(collapsed)
+        self._scroller.set_visible(not self._collapsed)
+        self._header_sep.set_visible(not self._collapsed)
+        if self._collapsed:
+            self._collapse_btn.set_icon_name('pan-down-symbolic')
+            self._collapse_btn.set_tooltip_text('Expand Inspector')
+            self._collapse_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Expand Inspector'])
+        else:
+            self._collapse_btn.set_icon_name('pan-up-symbolic')
+            self._collapse_btn.set_tooltip_text('Collapse Inspector')
+            self._collapse_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Collapse Inspector'])
+        self.reclamp_to_viewport()
+
+    def toggle_collapsed(self) -> None:
+        self.set_collapsed(not self._collapsed)
+
+    def _on_header_drag_begin(self, _gesture, _sx: float, _sy: float, header: Gtk.Box) -> None:
+        self._drag_origin = (self._pos_x, self._pos_y)
+        header.set_cursor_from_name('grabbing')
+
+    def _on_header_drag_update(self, _gesture, offset_x: float, offset_y: float) -> None:
+        new_x = self._drag_origin[0] + offset_x
+        new_y = self._drag_origin[1] + offset_y
+        self._apply_position(new_x, new_y)
+
+    def _apply_position(self, x: float, y: float) -> None:
+        vw = float(self._canvas.get_width())
+        vh = float(self._canvas.get_height())
+        pw = float(self.get_width() or 218)
+        ph = float(self.get_height() or (40 if self._collapsed else 240))
+        cx, cy = clamp_inspector_position(
+            x,
+            y,
+            pw,
+            ph,
+            vw,
+            vh,
+            margin=14.0,
+            bottom_reserve=self._bottom_reserve,
+        )
+        self._pos_x = float(cx)
+        self._pos_y = float(cy)
+        self.set_margin_start(cx)
+        self.set_margin_top(cy)
+
+    def reclamp_to_viewport(self) -> None:
+        self._apply_position(self._pos_x, self._pos_y)
 
     def _color_button(self, color: str, name: str, *, is_fill: bool) -> tuple[Gtk.Button, Gtk.DrawingArea]:
         btn = Gtk.Button()

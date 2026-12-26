@@ -335,3 +335,24 @@ def compute_inspector_sections(
         align=count >= 2,
         distribute=count >= 3,
     )
+
+
+def clamp_inspector_position(
+    x: float,
+    y: float,
+    panel_w: float,
+    panel_h: float,
+    viewport_w: float,
+    viewport_h: float,
+    *,
+    margin: float = 14.0,
+    bottom_reserve: float = 74.0,
+) -> tuple[int, int]:
+    """Clamp floating inspector coordinates inside the visible canvas bounds."""
+    if viewport_w <= 0.0 or viewport_h <= 0.0:
+        return max(int(margin), int(round(x))), max(int(margin), int(round(y)))
+    max_x = max(margin, viewport_w - max(0.0, panel_w) - margin)
+    max_y = max(margin, viewport_h - max(0.0, panel_h) - bottom_reserve)
+    cx = min(max(margin, x), max_x)
+    cy = min(max(margin, y), max_y)
+    return int(round(cx)), int(round(cy))
