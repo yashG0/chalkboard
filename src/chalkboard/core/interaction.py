@@ -16,6 +16,18 @@ def constrain_box_delta(dw: float, dh: float) -> tuple[float, float]:
     return (sx * size, sy * size)
 
 
+DRAG_THRESHOLD_PX = 4.0
+
+
+def is_drag_past_threshold(
+    dx_px: float,
+    dy_px: float,
+    threshold_px: float = DRAG_THRESHOLD_PX,
+) -> bool:
+    """Return True once pointer movement exceeds the click jitter deadzone."""
+    return math.hypot(dx_px, dy_px) >= threshold_px
+
+
 def constrain_angle_delta(dw: float, dh: float, step_degrees: float = 45.0) -> tuple[float, float]:
     """Snap a line/arrow vector to the nearest ``step_degrees`` increment."""
     length = math.hypot(dw, dh)

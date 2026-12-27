@@ -7,7 +7,7 @@
   <name>Chalkboard</name>
   <summary>Native infinite whiteboard</summary>
   <description>
-    <p>Chalkboard is a lightweight, native infinite whiteboard and diagramming application for GNOME, built with Python, GTK4, and Libadwaita.</p>
+    <p>Chalkboard is a lightweight, offline-first native infinite whiteboard and diagramming application for Linux, built with Python, GTK4, and Libadwaita.</p>
   </description>
 
   <developer id="me.yashgaurkar">
@@ -23,30 +23,41 @@
   <content_rating type="oars-1.1" />
 
   <branding>
-    <color type="primary" scheme_preference="light">#3584e4</color>
-    <color type="primary" scheme_preference="dark">#1c71d8</color>
+    <color type="primary" scheme_preference="light">#26735a</color>
+    <color type="primary" scheme_preference="dark">#46b38f</color>
   </branding>
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/canvas-dark.png</image>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/c0e12e3364f0dc372de69a858d605f6f24a397e4/data/screenshots/canvas-dark.png</image>
       <caption>Chalkboard 2.3.0 dark theme with rounded shapes, frame, labeled arrow, and floating icon dock</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/canvas-light.png</image>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/c0e12e3364f0dc372de69a858d605f6f24a397e4/data/screenshots/canvas-light.png</image>
       <caption>Chalkboard 2.3.0 light theme with rounded shapes, frame, labeled arrow, and floating icon dock</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/inspector-light.png</image>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/c0e12e3364f0dc372de69a858d605f6f24a397e4/data/screenshots/inspector-light.png</image>
       <caption>Repositionable and collapsible Style Inspector in light theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/yashG0/chalkboard/main/data/screenshots/about-dark.png</image>
+      <image>https://raw.githubusercontent.com/yashG0/chalkboard/c0e12e3364f0dc372de69a858d605f6f24a397e4/data/screenshots/about-dark.png</image>
       <caption>About Chalkboard 2.3.0 dialog</caption>
     </screenshot>
   </screenshots>
 
   <releases>
+    <release version="2.4.0" date="2026-12-27">
+      <description translate="no">
+        <p>Stability and refinement release fixing shape shifting on click and bound-arrow self-snapping.</p>
+        <ul>
+          <li>Added a 4 px drag deadzone so clicking shapes (even with slight pointer jitter) never shifts positions, flashes snap guides, starts autoscroll, or creates phantom undo steps</li>
+          <li>Excluded connectors bound to moving shapes from snap targets so shapes never snap onto their own arrows</li>
+          <li>Deferred Alt-drag duplication until movement exceeds the drag threshold and guarded arrow bend clicks</li>
+          <li>Added PyGI version guards to standalone HUD modules and updated AppStream branding to Chalkboard logo green</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-26">
       <description translate="no">
         <p>UI refinements release focused on flexibility, page framing, theme consistency, and the About dialog.</p>

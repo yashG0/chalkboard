@@ -46,6 +46,7 @@ from ..core.interaction import (
     ease_out_cubic,
     edge_autoscroll_velocity,
     fit_camera_to_shapes,
+    is_drag_past_threshold,
 )
 from ..core.geometry import combined_bounds
 from ..core.shape import Shape, ShapeType, new_id, new_shape
@@ -53,6 +54,7 @@ from ..core.snapping import (
     compute_alignment_transforms,
     compute_distribution_transforms,
     compute_snap,
+    snap_candidate_shapes,
 )
 from ..io.container import MAX_ASSET_BYTES, asset_hash
 from ..core.style import (
@@ -163,7 +165,11 @@ class ChalkboardCanvas(Gtk.Widget):
         self._pan_last_x = 0.0
         self._pan_last_y = 0.0
         self._drag_start_world = (0.0, 0.0)
+        self._drag_start_screen = (0.0, 0.0)
         self._drag_last_screen = (0.0, 0.0)
+        self._move_started = False
+        self._pending_alt_duplicate = False
+        self._bend_started = False
         self._draft_shape: Shape | None = None
         self._marquee_rect: tuple[float, float, float, float] | None = None
         self._marquee_base_selection: set[str] = set()
@@ -416,12 +422,15 @@ class ChalkboardCanvas(Gtk.Widget):
             if shape is not None:
                 shape.curve_offset = self._bend_initial_offset
             self._bend_shape_id = None
+            self._bend_started = False
         elif interaction == 'marquee':
             self._marquee_rect = None
             self.selected_ids = set(self._marquee_base_selection)
             self._notify_selection_changed()
         elif interaction in ('move', 'resize', 'rotate'):
             self._snap_guides.clear()
+            self._move_started = False
+            self._pending_alt_duplicate = False
             if self._alt_duplicated_ids:
                 self.document.apply([DeleteShape(shape_id=sid) for sid in self._alt_duplicated_ids])
                 self._alt_duplicated_ids.clear()
@@ -1060,7 +1069,11 @@ class ChalkboardCanvas(Gtk.Widget):
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
         self._shift_pressed = shift
+        self._drag_start_screen = (start_x, start_y)
         self._drag_last_screen = (start_x, start_y)
+        self._move_started = False
+        self._pending_alt_duplicate = False
+        self._bend_started = False
 
         if button == Gdk.BUTTON_MIDDLE or (button == Gdk.BUTTON_PRIMARY and self._space_pressed):
             self._interaction = 'pan'
@@ -1143,6 +1156,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._interaction = 'bend'
                 self._bend_shape_id = shape.id
                 self._bend_initial_offset = shape.curve_offset
+                self._bend_started = False
                 self.set_cursor_from_name('grabbing')
                 return
             handle = hit_test_handle(
@@ -1207,19 +1221,9 @@ class ChalkboardCanvas(Gtk.Widget):
                     self._interaction = None
                     return
                 self._interaction = 'move'
-                self._start_autoscroll()
-                if alt:
-                    dupes = [s.clone(new_id=True) for s in movable]
-                    self.document.apply([
-                        CreateShape(shape_id=d.id, data=d.to_dict())
-                        for d in dupes
-                    ])
-                    self._alt_duplicated_ids = [d.id for d in dupes]
-                    self.selected_ids = set(self._alt_duplicated_ids)
-                    movable = self._selected_shapes()
-                    self._notify_selection_changed()
-                else:
-                    self._alt_duplicated_ids.clear()
+                self._move_started = False
+                self._pending_alt_duplicate = alt
+                self._alt_duplicated_ids.clear()
                 self._move_origins = {s.id: (s.x, s.y) for s in movable}
                 self._transform_before = {s.id: ShapeTransform.from_shape(s) for s in movable}
                 self.set_cursor_from_name('move')
@@ -1308,24 +1312,47 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._draft_shape.height = dh
             self.queue_draw()
         elif self._interaction == 'move':
+            if not self._move_started:
+                dsx, dsy = self._drag_start_screen
+                if not is_drag_past_threshold(screen_x - dsx, screen_y - dsy):
+                    return
+                self._move_started = True
+                self._start_autoscroll()
+                if self._pending_alt_duplicate:
+                    self._pending_alt_duplicate = False
+                    movable_orig = [
+                        self.document.get_shape(sid)
+                        for sid in self._move_origins
+                    ]
+                    movable_orig = [s for s in movable_orig if s is not None]
+                    if movable_orig:
+                        dupes = [s.clone(new_id=True) for s in movable_orig]
+                        self.document.apply([
+                            CreateShape(shape_id=d.id, data=d.to_dict())
+                            for d in dupes
+                        ])
+                        self._alt_duplicated_ids = [d.id for d in dupes]
+                        self.selected_ids = set(self._alt_duplicated_ids)
+                        self._move_origins = {d.id: (d.x, d.y) for d in dupes}
+                        self._transform_before = {d.id: ShapeTransform.from_shape(d) for d in dupes}
+                        self._notify_selection_changed()
+
             for shape_id, (ox, oy) in self._move_origins.items():
                 shape = self.document.get_shape(shape_id)
                 if shape is not None:
                     shape.x = ox + dw
                     shape.y = oy + dh
 
+            moving_ids = set(self._move_origins.keys())
             moving_shapes = [
                 self.document.get_shape(sid)
-                for sid in self._move_origins
+                for sid in moving_ids
             ]
             moving_shapes = [s for s in moving_shapes if s is not None]
             self._snap_guides.clear()
             if moving_shapes and not self._ctrl_pressed:
                 m_bounds = combined_bounds(moving_shapes)
-                others = [
-                    s for s in self.document.shapes
-                    if s.id not in self._move_origins and s.type != ShapeType.FREEHAND
-                ]
+                others = snap_candidate_shapes(self.document.shapes, moving_ids)
                 if m_bounds is not None and others:
                     sdx, sdy, guides = compute_snap(
                         m_bounds,
@@ -1338,7 +1365,7 @@ class ChalkboardCanvas(Gtk.Widget):
                             s.y += sdy
                     self._snap_guides = guides
 
-            self.document.update_bindings(set(self._move_origins.keys()))
+            self.document.update_bindings(moving_ids)
             self.queue_draw()
         elif self._interaction == 'resize' and self._resize_shape_id and self._resize_handle:
             shape = self.document.get_shape(self._resize_shape_id)
@@ -1409,6 +1436,11 @@ class ChalkboardCanvas(Gtk.Widget):
                 shape.rotation = rotation
                 self.queue_draw()
         elif self._interaction == 'bend' and self._bend_shape_id:
+            if not self._bend_started:
+                dsx, dsy = self._drag_start_screen
+                if not is_drag_past_threshold(screen_x - dsx, screen_y - dsy):
+                    return
+                self._bend_started = True
             shape = self.document.get_shape(self._bend_shape_id)
             if shape is not None:
                 offset = project_curve_offset(
@@ -1464,6 +1496,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 )
                 self._notify_history_changed()
             self._bend_shape_id = None
+            self._bend_started = False
             self._update_hover_cursor(self._pointer_x, self._pointer_y)
         elif interaction == 'draw' and self._draft_shape is not None:
             self._binding_preview_id = None
@@ -1489,13 +1522,16 @@ class ChalkboardCanvas(Gtk.Widget):
             self._notify_selection_changed()
         elif interaction in ('move', 'resize', 'rotate'):
             self._snap_guides.clear()
+            moved = self._move_started if interaction == 'move' else True
+            self._move_started = False
+            self._pending_alt_duplicate = False
             if self._alt_duplicated_ids:
                 dupes = [s for s in self.document.shapes if s.id in self._alt_duplicated_ids]
                 self.document.apply([DeleteShape(shape_id=sid) for sid in self._alt_duplicated_ids])
                 self.history.execute(AddShapesCommand(dupes), self.document)
                 self._alt_duplicated_ids.clear()
                 self._notify_history_changed()
-            else:
+            elif moved:
                 if (
                     interaction == 'resize'
                     and self._resize_shape_id

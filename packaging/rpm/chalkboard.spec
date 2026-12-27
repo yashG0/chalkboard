@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.3.0
+Version:        2.4.0
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,5 +65,8 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Sun Dec 27 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.4.0-1
+- Update to Chalkboard 2.4.0 (click stability & self-snap fixes)
+
 * Sat Dec 26 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.3.0-1
 - Initial Fedora Copr package for Chalkboard 2.3.0

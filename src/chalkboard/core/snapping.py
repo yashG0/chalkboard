@@ -90,6 +90,26 @@ def _is_bound_connector(shape: Shape) -> bool:
     return shape.start_binding is not None or shape.end_binding is not None
 
 
+def snap_candidate_shapes(all_shapes: list[Shape], moving_ids: set[str]) -> list[Shape]:
+    """Return shapes eligible as snap targets while dragging ``moving_ids``.
+
+    Excludes the moving shapes themselves, freehand strokes, and any line/arrow
+    connector bound to a moving shape so a shape never snaps onto its own arrow.
+    """
+    from .shape import ShapeType
+
+    return [
+        s
+        for s in all_shapes
+        if s.id not in moving_ids
+        and s.type != ShapeType.FREEHAND
+        and not (
+            s.type in (ShapeType.ARROW, ShapeType.LINE)
+            and (s.start_binding in moving_ids or s.end_binding in moving_ids)
+        )
+    ]
+
+
 def compute_alignment_transforms(
     shapes: list[Shape],
     mode: str,

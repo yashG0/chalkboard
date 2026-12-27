@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Minimal bottom-right floating status chip displaying selection and object counts."""
 
+import gi
+
+gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 
 

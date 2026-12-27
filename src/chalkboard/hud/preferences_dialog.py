@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Libadwaita Preferences dialog for theme, canvas, page, and shape settings."""
 
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
 from ..core.style import DEFAULT_PAGE_PRESET, PAGE_PRESETS

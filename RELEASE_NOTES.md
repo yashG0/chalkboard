@@ -1,5 +1,17 @@
 # Chalkboard Release Notes
 
+## v2.4.0 — Click Stability & Interaction Polish (2026-12-27)
+
+Bug-fix and refinement release eliminating accidental shape shifts when clicking objects.
+
+### Fixes & Refinements
+- **4 px Drag Threshold:** Clicking shapes (even with slight mouse/trackpad jitter) no longer shifts coordinates, flashes snap guides, starts autoscroll, marks the board dirty, or pushes phantom undo steps.
+- **No Self-Snapping to Bound Arrows:** Excluded connectors bound to any moving shape from `compute_snap()` targets so clicking or dragging a diamond/box never snaps it onto its own attached arrow.
+- **Deferred Alt-Drag & Bend Handle Guard:** Alt-clicking without dragging no longer clones shapes in place, and clicking an arrow's bend handle without dragging won't flatten its curve.
+- **Metadata & Packaging Polish:** Added `gi.require_version` guards to `status_pill.py` and `preferences_dialog.py`, updated AppStream `<branding>` to Chalkboard logo green (`#26735a` / `#46b38f`), and pinned metainfo screenshot URLs to an immutable commit.
+
+---
+
 ## v2.3.0 — UI Refinements (2026-12-26)
 
 Refinement release making the workspace more flexible, visually cohesive across light and dark modes, and easier to navigate.
