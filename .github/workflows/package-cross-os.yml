@@ -1,0 +1,119 @@
+name: Package Windows & macOS (Test Artifacts)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    name: Package — Windows (MSYS2 UCRT64 + Inno Setup)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gettext
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-python-gobject
+            zip
+
+      - name: Stage Windows bundle
+        shell: msys2 {0}
+        run: bash packaging/windows/build-windows.sh
+
+      - name: Smoke-test staged bundle with isolated PATH
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path "dist-win\Chalkboard").Path
+          $env:PATH = "$root\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          $env:GI_TYPELIB_PATH = "$root\lib\girepository-1.0"
+          $env:GSETTINGS_SCHEMA_DIR = "$root\share\glib-2.0\schemas"
+          $env:XDG_DATA_DIRS = "$root\share"
+          $env:PYTHONPATH = "$root\share\chalkboard"
+          & "$root\bin\python.exe" -c @"
+          import gi
+          gi.require_version('Gtk', '4.0')
+          gi.require_version('Adw', '1')
+          from gi.repository import Gio, Gtk, Adw, Pango, PangoCairo
+          res = Gio.Resource.load(r'$root\share\chalkboard\chalkboard.gresource')
+          res._register()
+          from chalkboard import main
+          from chalkboard.canvas.fonts import ensure_bundled_fonts, verify_font_available
+          reg = ensure_bundled_fonts(r'$root\share\chalkboard')
+          assert reg, f'No bundled fonts registered: {reg}'
+          assert verify_font_available('Shantell Sans Informal'), 'Draw font missing in bundle!'
+          print('WINDOWS BUNDLE SMOKE OK:', reg)
+          "@
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Windows installer (.exe) and portable archive (.zip)
+        shell: pwsh
+        run: |
+          $ver = & "dist-win\Chalkboard\bin\python.exe" -c "import sys; sys.path.insert(0, 'src'); from chalkboard.config import APP_VERSION; print(APP_VERSION)"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$ver" "packaging\windows\chalkboard.iss"
+          Compress-Archive -Path "dist-win\Chalkboard\*" -DestinationPath "dist\Chalkboard-$ver-Windows-Portable-x64.zip" -Force
+          Get-ChildItem dist\
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chalkboard-Windows-Installer
+          path: dist/Chalkboard-*-Setup-x64.exe
+
+      - name: Upload Windows portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chalkboard-Windows-Portable
+          path: dist/Chalkboard-*-Windows-Portable-x64.zip
+
+  package-macos:
+    name: Package — macOS (Homebrew .app/.dmg, unsigned test build)
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew update
+          brew install gettext gtk4 libadwaita meson ninja pkg-config py3cairo pygobject3 pango dylibbundler
+
+      - name: Build macOS .app and .dmg
+        run: bash packaging/macos/build-macos.sh
+
+      - name: Verify staged .app contents
+        run: |
+          test -f dist/Chalkboard.app/Contents/Info.plist
+          test -f dist/Chalkboard.app/Contents/MacOS/Chalkboard
+          test -f dist/Chalkboard.app/Contents/Resources/share/chalkboard/chalkboard.gresource
+          test -f dist/Chalkboard.app/Contents/Resources/share/chalkboard/fonts/Shantell_Sans-Informal_Regular.ttf
+          test -f dist/Chalkboard.app/Contents/Resources/licenses/SHANTELL-SANS-OFL.txt
+          ls -lh dist/
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chalkboard-macOS-DMG
+          path: dist/Chalkboard-*-macOS.dmg
