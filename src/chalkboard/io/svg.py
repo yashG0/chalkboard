@@ -100,8 +100,11 @@ def compute_export_bounds(
 def _stroke_color(color: str | None, dark: bool) -> str:
     if not color or color.strip().lower() == 'transparent':
         return 'none'
-    if dark and color.strip().lower() in _DEFAULT_LIGHT_HEX:
+    low = color.strip().lower()
+    if dark and low in _DEFAULT_LIGHT_HEX:
         return _DEFAULT_DARK_STROKE
+    if not dark and low == _DEFAULT_DARK_STROKE.lower():
+        return '#222222'
     return color
 
 

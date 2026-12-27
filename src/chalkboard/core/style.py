@@ -234,8 +234,11 @@ class Style:
 
 def resolve_swatch_color(color: str, dark: bool) -> str:
     """Return the visual hex color a swatch actually draws in light/dark mode."""
-    if dark and color.strip().lower() in DEFAULT_LIGHT_STROKE_HEXES:
+    low = color.strip().lower()
+    if dark and low in DEFAULT_LIGHT_STROKE_HEXES:
         return DEFAULT_DARK_STROKE_HEX
+    if not dark and low == DEFAULT_DARK_STROKE_HEX.lower():
+        return DEFAULT_STROKE
     return color
 
 

@@ -144,6 +144,24 @@ class TestThemeAndAbout(unittest.TestCase):
         app_src = (Path(__file__).resolve().parent.parent / 'src' / 'chalkboard' / 'app.py').read_text(encoding='utf-8')
         self.assertIn("about.add_link(_('GitHub Repository'), 'https://github.com/yashG0/chalkboard')", app_src)
 
+    def test_default_ink_inverts_symmetrically_between_light_and_dark(self):
+        from chalkboard.canvas.renderer import _resolve_stroke_rgba
+        from chalkboard.core.style import DEFAULT_DARK_STROKE_HEX, DEFAULT_STROKE, resolve_swatch_color
+        from chalkboard.io.svg import _stroke_color
+
+        # Dark mode maps default light ink -> light ink
+        self.assertEqual(resolve_swatch_color(DEFAULT_STROKE, dark=True), DEFAULT_DARK_STROKE_HEX)
+        self.assertEqual(_stroke_color(DEFAULT_STROKE, dark=True), DEFAULT_DARK_STROKE_HEX)
+        # Light mode maps default dark ink -> dark ink
+        self.assertEqual(resolve_swatch_color(DEFAULT_DARK_STROKE_HEX, dark=False), DEFAULT_STROKE)
+        self.assertEqual(_stroke_color(DEFAULT_DARK_STROKE_HEX, dark=False), '#222222')
+        self.assertEqual(
+            _resolve_stroke_rgba(DEFAULT_DARK_STROKE_HEX, dark=False),
+            _resolve_stroke_rgba(DEFAULT_STROKE, dark=False),
+        )
+        # Deliberate white stays white in light mode
+        self.assertEqual(_stroke_color('#ffffff', dark=False), '#ffffff')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -44,6 +44,7 @@ from ..core.style import (
     DEFAULT_DARK_STROKE_HEX,
     DEFAULT_FONT_FAMILY,
     DEFAULT_LIGHT_STROKE_HEXES,
+    DEFAULT_STROKE,
     FALLBACK_ACCENT_RGBA,
     FONT_FAMILY_TO_PANGO,
     StrokeStyle,
@@ -57,7 +58,9 @@ from .grid import draw_grid
 ensure_bundled_fonts()
 
 _DEFAULT_DARK_STROKE = parse_hex_color(DEFAULT_DARK_STROKE_HEX) or (0.94, 0.94, 0.95, 1.0)
+_DEFAULT_LIGHT_STROKE = parse_hex_color(DEFAULT_STROKE) or (0.133, 0.133, 0.133, 1.0)
 _DEFAULT_LIGHT_HEX = DEFAULT_LIGHT_STROKE_HEXES
+_DEFAULT_DARK_HEX = DEFAULT_DARK_STROKE_HEX.lower()
 _SELECTION_COLOR = FALLBACK_ACCENT_RGBA
 _SELECTION_FILL = (*FALLBACK_ACCENT_RGBA[:3], 0.12)
 _BIND_PREVIEW_COLOR = (*FALLBACK_ACCENT_RGBA[:3], 0.85)
@@ -67,8 +70,12 @@ _HANDLE_SIZE_PX = 8.0
 
 
 def _resolve_stroke_rgba(color: str | None, dark: bool) -> tuple[float, float, float, float] | None:
-    if color is not None and dark and color.strip().lower() in _DEFAULT_LIGHT_HEX:
-        return _DEFAULT_DARK_STROKE
+    if color is not None:
+        low = color.strip().lower()
+        if dark and low in _DEFAULT_LIGHT_HEX:
+            return _DEFAULT_DARK_STROKE
+        if not dark and low == _DEFAULT_DARK_HEX:
+            return _DEFAULT_LIGHT_STROKE
     return parse_hex_color(color)
 
 
