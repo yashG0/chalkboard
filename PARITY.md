@@ -81,6 +81,16 @@ This writes and load-verifies:
 
 > Linux numbers measured directly via `Gdk.FrameClock` tick callbacks on CachyOS (Wayland, `GSK_DEBUG=renderer`), `ChalkboardWindow` at 1280×720, 30 warmup frames + 89 pan frames + 89 zoom frames (`0.25×`–`2.0×`), `ERRORS: 0`. Cache footprint: `perf_1000.chalk` = 572 textures / 14.82 MiB; `perf_10000.chalk` = 627 textures / 14.63 MiB. Note: ~23.5 ms equals 2 vsync intervals at 85 Hz (11.76 ms/frame).
 
+#### Linux GSK Renderer Comparison (`perf_10000.chalk`, 90 pan frames, AMD Radeon Renoir, 1280×720 @ 85 Hz)
+
+| `GSK_RENDERER` | avg (ms) | FPS | p50 (ms) | p95 (ms) | max (ms) | Notes |
+|---|---|---|---|---|---|---|
+| `vulkan` *(GTK4 default)* | 17.86 | 56.0 | 13.08 | 34.36 | 45.07 | Stalls on GTK 4.24 Wayland + AMD Renoir |
+| `gl` | 11.76 | 85.0 | 11.76 | 11.77 | 11.78 | Locked at 85 Hz vsync |
+| `cairo` | 11.77 | 85.0 | 11.77 | 11.78 | 12.01 | Locked at 85 Hz vsync |
+
+> Python/CPU profiling over 60 pan frames showed only ~1.2 ms/frame total (`draw_grid`: `0.08 ms`, `get_texture_entry`: `0.72–0.79 ms`, `_build_entry`: `0.24–0.32 ms`). Do not force a global `GSK_RENDERER` override until tested across additional Linux GPUs/drivers (Intel, NVIDIA, AMD).
+
 ### How to Capture These Metrics
 1. **Launch with GSK renderer & Inspector logging enabled:**
    - **Linux:** `GSK_DEBUG=renderer GTK_DEBUG=interactive flatpak run me.yashgaurkar.Chalkboard` (or local `builddir/_install/bin/chalkboard`).
