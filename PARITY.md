@@ -52,6 +52,48 @@
 | **Desktop / AppStream / D-Bus metadata (`data/meson.build` & `meson.build`)** | Pass | Pass | Pass | `gtk_update_icon_cache` & `update_desktop_database` guarded to Linux in `meson.build`; `meson install` & schema validation passed on all 3 OSes via CI run `52115160726`. |
 | **Standalone installer / bundle** | Pass | Untested | Untested | Linux: Flatpak, AppImage, `.deb`, Arch `PKGBUILD`, Fedora `.spec`. Windows: `packaging/windows/build-windows.sh` + `chalkboard.iss` (not yet built/tested on clean Windows VM). macOS: `packaging/macos/build-macos.sh` + `Info.plist.in` (still needs `dylibbundler` + bundled Python for clean-Mac standalone `.dmg`). |
 
+## Performance
+
+### Accurate Rendering Pipeline Description
+Cached shapes are uploaded as GPU **`Gdk.MemoryTexture`** quads and submitted via `snapshot.append_texture()` in `ChalkboardCanvas.do_snapshot()`, releasing the intermediate Cairo `ImageSurface` once uploaded. **However, panning is not zero-Cairo:** the background grid/dots/axes/page frame (`bg_cr = snapshot.append_cairo(rect)`) and active overlays such as selection outlines, handles, draft shapes, snap guides, and eraser trails (`ov_cr = snapshot.append_cairo(rect)`) are still drawn with Cairo in `do_snapshot()`. Initial shape rasterization, zoom-tier rebuilds (capped at 20/frame within the 64 MB LRU cache), and actively text-edited shapes also run on CPU Cairo/Pango.
+
+### Benchmark Boards
+Generate fixed-seed `.chalk` boards (`seed=42`, mixed boxes, arrows, text, and freehand strokes):
+
+```bash
+python3 scripts/make_perf_board.py --out-dir builddir/perf-boards --seed 42
+```
+
+This writes and load-verifies:
+- `perf_1000.chalk` (400 rectangles, 200 bound arrows, 200 text shapes, 200 freehand strokes)
+- `perf_10000.chalk` (4,000 rectangles, 2,000 bound arrows, 2,000 text shapes, 2,000 freehand strokes)
+
+### Manual Cross-OS Performance Checklist
+
+| OS | Board | Pan Frame Time (avg / p95 ms) | Zoom Frame Time (avg / p95 ms) | Resolution | Scale Factor | Refresh Rate | GPU | GSK Renderer | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| **Linux** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
+| **Linux** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
+| **Windows** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
+| **Windows** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
+| **macOS** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
+| **macOS** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
+
+### How to Capture These Metrics
+1. **Launch with GSK renderer & Inspector logging enabled:**
+   - **Linux:** `GSK_DEBUG=renderer GTK_DEBUG=interactive flatpak run me.yashgaurkar.Chalkboard` (or local `builddir/_install/bin/chalkboard`).
+   - **Windows (MSYS2 UCRT64 / PowerShell):** set `GSK_DEBUG=renderer` and `GTK_DEBUG=interactive`, then launch Chalkboard and read the stderr/console line reporting the active GSK renderer (e.g. `ngl`, `vulkan`, `cairo`).
+   - **macOS:** `GSK_DEBUG=renderer GTK_DEBUG=interactive ./builddir/_install/bin/chalkboard` (or from `Chalkboard.app/Contents/MacOS/Chalkboard`).
+2. **Record frame times during steady pan & zoom:**
+   - Open `perf_1000.chalk` (then `perf_10000.chalk`). Wait until initial textures finish populating.
+   - In **GTK Inspector** (`Ctrl+Shift+I` on Linux/Windows, `Cmd+Shift+I` on macOS) → **Visual** tab → enable **FPS Counter** (and check the **Frame Clock** / timing readouts in **Statistics** or **Recorder**).
+   - Pan smoothly back and forth across dense shapes for ~10 seconds (middle-drag or `Space`+drag); record average and p95 frame time (ms).
+   - Zoom smoothly in and out (`Ctrl`+scroll / `Cmd`+scroll or trackpad pinch) across 25%–200% for ~10 seconds; record average and p95 frame time (ms).
+3. **Record display & GPU info:**
+   - **Linux:** `xrandr` / `wlr-randr` or GNOME Settings → Displays (resolution, scale factor, refresh rate); `glxinfo -B` / `vulkaninfo --summary` (GPU); `GSK_DEBUG=renderer` stdout (GSK renderer).
+   - **Windows:** Settings → System → Display → Advanced display (resolution, scale factor, refresh rate); Task Manager → Performance → GPU (GPU); `GSK_DEBUG=renderer` output (GSK renderer).
+   - **macOS:** System Settings → Displays (resolution, scale, refresh rate); Apple menu → About This Mac → System Report → Graphics/Displays (GPU); `GSK_DEBUG=renderer` output (GSK renderer).
+
 ## Known Documentation Drift
 - `README.md` updated for `Draw / Sans / Mono` and `Database (Cylinder)` (`B`). Screenshot captions still say `2.3.0` (matches the current image files).
 - `src/shortcuts-dialog.ui` updated in Phase 1 to include `Database (Cylinder)` (`b`) and `<Primary>` accelerators.
