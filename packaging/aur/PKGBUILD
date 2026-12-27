@@ -28,7 +28,7 @@ checkdepends=(
     'desktop-file-utils'
 )
 source=("${pkgname}-${pkgver}.tar.gz::https://github.com/yashG0/chalkboard/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('0622271a823c92d7652240d10daa091a2fd8f39060ea3f6a6fef78709b6828a6')
+sha256sums=('8a2db0fa877b826b5ad8455183b0530c748f0caddfe1e4c115411ebbe12b2550')
 
 build() {
     arch-meson "${pkgname}-${pkgver}" build
