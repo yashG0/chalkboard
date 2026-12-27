@@ -71,3 +71,90 @@ jobs:
         with:
           name: meson-test-log
           path: builddir/meson-logs/testlog.txt
+
+  # Phase 0 spike jobs (temporary — report what builds/passes/fails on Windows & macOS)
+  spike-windows:
+    name: Spike — Windows (MSYS2 UCRT64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gettext
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-python-gobject
+
+      - name: Byte-compile Python sources
+        run: python3 -m compileall -q src tests
+
+      - name: Configure with Meson
+        run: meson setup builddir --prefix=/ucrt64
+
+      - name: Compile with Meson
+        run: meson compile -C builddir
+
+      - name: Test Meson install to staging prefix
+        run: DESTDIR="$PWD/staging" meson install -C builddir
+
+      - name: Run test suite
+        run: meson test -C builddir --print-errorlogs
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meson-test-log-windows
+          path: builddir/meson-logs/testlog.txt
+
+  spike-macos:
+    name: Spike — macOS (Homebrew)
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew update
+          brew install gettext gtk4 libadwaita meson ninja pkg-config py3cairo pygobject3 pango
+
+      - name: Byte-compile Python sources
+        run: python3 -m compileall -q src tests
+
+      - name: Configure with Meson
+        run: meson setup builddir --prefix="$PWD/staging/prefix"
+
+      - name: Compile with Meson
+        run: meson compile -C builddir
+
+      - name: Test Meson install
+        run: meson install -C builddir
+
+      - name: Run test suite
+        run: meson test -C builddir --print-errorlogs
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meson-test-log-macos
+          path: builddir/meson-logs/testlog.txt
