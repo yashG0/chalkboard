@@ -1152,8 +1152,19 @@ class ShapeRenderCache:
         pad = self._compute_padding(shape, x1, y1, x2, y2)
         ox = x1 - pad
         oy = y1 - pad
-        world_w = max(1.0, (x2 - x1) + pad * 2.0)
-        world_h = max(1.0, (y2 - y1) + pad * 2.0)
+        ox2 = x2 + pad
+        oy2 = y2 + pad
+        if shape.type in (ShapeType.ARROW, ShapeType.LINE) and shape.text:
+            pill = _arrow_label_pill_rect(shape, shape.text)
+            if pill is not None:
+                _mx, _my, _tw, _th, lbx, lby, lbw, lbh = pill
+                label_pad = 6.0
+                ox = min(ox, lbx - label_pad)
+                oy = min(oy, lby - label_pad)
+                ox2 = max(ox2, lbx + lbw + label_pad)
+                oy2 = max(oy2, lby + lbh + label_pad)
+        world_w = max(1.0, ox2 - ox)
+        world_h = max(1.0, oy2 - oy)
         pw = int(math.ceil(world_w * raster_scale))
         ph = int(math.ceil(world_h * raster_scale))
 

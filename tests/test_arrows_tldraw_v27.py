@@ -185,6 +185,26 @@ class TestTldrawNormalizedAnchors(unittest.TestCase):
         self.assertEqual(doc.get_shape(arr.id).end_binding, b.id)
         self.assertEqual(doc.get_shape(arr.id).end_anchor, (0.75, 0.0))
 
+    def test_vertical_arrow_texture_includes_wide_label_without_clipping(self):
+        from chalkboard.canvas.renderer import ShapeRenderCache
+
+        cache = ShapeRenderCache()
+        arr = new_shape(
+            ShapeType.ARROW,
+            200,
+            100,
+            0,
+            100,
+            text='DirectWrite',
+            font_size=12.0,
+            font_family='draw',
+        )
+        tex, ox, _oy, tw, _th = cache.get_texture_entry(arr, dark=True, zoom=1.0, device_scale=1.0)
+        self.assertIsNotNone(tex)
+        # Wide label on a zero-width vertical arrow must expand the texture width past ~80 px
+        self.assertGreater(tw, 80.0)
+        self.assertLess(ox, 170.0)
+
 
 if __name__ == '__main__':
     unittest.main()
