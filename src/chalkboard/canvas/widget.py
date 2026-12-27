@@ -56,6 +56,7 @@ from ..core.snapping import (
     compute_snap,
     snap_candidate_shapes,
 )
+from ..core.spatial import SpatialGrid
 from ..io.container import MAX_ASSET_BYTES, asset_hash
 from ..core.style import (
     DEFAULT_FONT_FAMILY,
@@ -152,6 +153,7 @@ class ChalkboardCanvas(Gtk.Widget):
         self._clipboard: list[Shape] = []
         self._paste_count = 0
         self._render_cache = ShapeRenderCache()
+        self._spatial_grid = SpatialGrid()
 
         self._style_manager = Adw.StyleManager.get_default()
         self._style_manager.connect('notify::dark', lambda *_: self.queue_draw())
@@ -1820,8 +1822,9 @@ class ChalkboardCanvas(Gtk.Widget):
             page_preset=self.page_preset,
         )
 
-        # 2. Single-pass culling, layer bucketing, binding preview & selection lookup
+        # 2. Spatial-grid culling + single-pass layer bucketing, binding preview & selection lookup
         visible = cam.visible_world_rect(w_f, h_f)
+        shapes = self.document.shapes
         frames: list[Shape] = []
         highlighters: list[Shape] = []
         normal: list[Shape] = []
@@ -1829,11 +1832,17 @@ class ChalkboardCanvas(Gtk.Widget):
         selected_shapes: list[Shape] = []
         sel_ids = self.selected_ids or None
         bp_id = self._binding_preview_id
-        for shape in self.document.shapes:
-            if bp_id and shape.id == bp_id:
-                binding_preview_shape = shape
-            if sel_ids and shape.id in sel_ids:
-                selected_shapes.append(shape)
+        if bp_id:
+            binding_preview_shape = self.document.get_shape(bp_id)
+        if sel_ids:
+            selected_shapes = [s for s in shapes if s.id in sel_ids]
+
+        if len(shapes) >= 64:
+            self._spatial_grid.ensure_indexed(shapes)
+            candidate_iter = (shapes[i] for i in self._spatial_grid.query_indices(visible))
+        else:
+            candidate_iter = iter(shapes)
+        for shape in candidate_iter:
             if not shape.intersects_rect(visible):
                 continue
             if shape.type == ShapeType.FRAME:

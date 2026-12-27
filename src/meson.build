@@ -51,6 +51,7 @@ chalkboard_core_sources = [
   'chalkboard/core/rough.py',
   'chalkboard/core/shape.py',
   'chalkboard/core/snapping.py',
+  'chalkboard/core/spatial.py',
   'chalkboard/core/style.py',
 ]
 
