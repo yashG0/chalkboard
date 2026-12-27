@@ -37,7 +37,7 @@ class ChalkboardApplication(Adw.Application):
         self._pkgdatadir = pkgdatadir
         ensure_bundled_fonts(pkgdatadir)
         self._prefs = load_preferences()
-        self.create_action('quit', lambda *_: self.quit(), [primary_accel('q')])
+        self.create_action('quit', self.on_quit_action, [primary_accel('q')])
         self.create_action('about', self.on_about_action)
         self.create_action('shortcuts', self.on_shortcuts_action, [primary_accel('question')])
         self.create_action('preferences', self.on_preferences_action, [primary_accel('comma')])
@@ -229,6 +229,15 @@ class ChalkboardApplication(Adw.Application):
             path = files[0].get_path()
             if path:
                 win.request_open_path(path)
+
+    def on_quit_action(self, *_args):
+        """Close open windows via close-request so unsaved changes prompt first."""
+        windows = list(self.get_windows())
+        if not windows:
+            self.quit()
+            return
+        for win in windows:
+            win.close()
 
     def on_about_action(self, *args):
         """Callback for the app.about action."""

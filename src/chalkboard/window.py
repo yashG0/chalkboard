@@ -91,6 +91,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._current_path: Path | None = None
         self._dirty = False
         self._allow_close = False
+        self._discard_dialog_open = False
         self._centered = False
         self._suppress_initial_center = False
 
@@ -627,6 +628,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         if not self._dirty:
             proceed()
             return
+        if self._discard_dialog_open:
+            return
+        self._discard_dialog_open = True
         dialog = Adw.AlertDialog.new(
             'Save Changes?',
             f'“{self.canvas.document.name}” has unsaved changes.',
@@ -639,6 +643,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.set_default_response('save')
 
         def _on_response(_dlg, response: str) -> None:
+            self._discard_dialog_open = False
             if response == 'discard':
                 self._clear_all_recovery()
                 proceed()
