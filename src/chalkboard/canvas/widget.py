@@ -1847,6 +1847,7 @@ class ChalkboardCanvas(Gtk.Widget):
         # Cairo fallbacks (editing shape, frames, oversized shapes) always run in
         # plain screen space with explicit scale/translate so GSK never misaligns them.
         if frames or highlighters or normal:
+            self._render_cache.begin_frame(rebuild_budget=20)
             origin_pt = Graphene.Point()
             origin_pt.init(-cam.x, -cam.y)
             tex_open = False
@@ -1921,6 +1922,8 @@ class ChalkboardCanvas(Gtk.Widget):
                 fallback_cr.restore()
             if tex_open:
                 snapshot.restore()
+            if self._render_cache.needs_more_frames:
+                self.queue_draw()
 
         # 4. Crisp vector overlays (draft shape, selection handles, snap guides, eraser trail)
         if (

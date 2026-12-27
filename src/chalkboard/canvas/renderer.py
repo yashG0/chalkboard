@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cairo + Pango scene renderer for shapes, selection overlays, and grid."""
 
+from collections import OrderedDict
 import io
 import math
 
@@ -1032,15 +1033,77 @@ def _quantize_raster_scale(effective_zoom: float) -> float:
 
 
 class ShapeRenderCache:
-    """Caches per-shape rasterized ImageSurfaces (with vector RecordingSurface fallback)."""
+    """Byte-budgeted LRU cache storing GPU Gdk.MemoryTextures or Cairo fallback surfaces.
 
-    def __init__(self, max_entries: int = 4096):
+    Once a shape is uploaded to a ``Gdk.MemoryTexture``, its backing
+    ``cairo.ImageSurface`` is released immediately to halve memory usage.
+    """
+
+    def __init__(
+        self,
+        max_entries: int = 4096,
+        max_bytes: int = 64 * 1024 * 1024,
+    ):
         self._max_entries = max_entries
+        self._max_bytes = max_bytes
         # id -> (key, surface, origin_x, origin_y, raster_scale)
         # raster_scale == 0.0 denotes a vector RecordingSurface in world coordinates.
         self._entries: dict[str, tuple[tuple, cairo.Surface, float, float, float]] = {}
-        # id -> (id(surface), Gdk.MemoryTexture) for GPU-accelerated Gtk.Snapshot compositing
-        self._textures: dict[str, tuple[int, object]] = {}
+        # id -> (key, Gdk.MemoryTexture, ox, oy, world_w, world_h, stored_scale, byte_size)
+        self._textures: dict[str, tuple[tuple, object, float, float, float, float, float, int]] = {}
+        # Shared LRU tracking: id -> estimated byte footprint
+        self._lru: OrderedDict[str, int] = OrderedDict()
+        self._total_bytes = 0
+        self._frame_budget = 20
+        self._frame_rebuilds = 0
+        self._deferred_rebuilds = False
+
+    @property
+    def total_bytes(self) -> int:
+        return self._total_bytes
+
+    @property
+    def needs_more_frames(self) -> bool:
+        return self._deferred_rebuilds
+
+    def begin_frame(self, rebuild_budget: int = 20) -> None:
+        """Reset per-frame zoom rebuild accounting before rendering a frame."""
+        self._frame_budget = max(1, int(rebuild_budget))
+        self._frame_rebuilds = 0
+        self._deferred_rebuilds = False
+
+    def _touch(self, shape_id: str, byte_size: int | None = None) -> None:
+        if byte_size is not None:
+            prev = self._lru.get(shape_id, 0)
+            self._total_bytes += byte_size - prev
+            self._lru[shape_id] = byte_size
+        if shape_id in self._lru:
+            self._lru.move_to_end(shape_id)
+
+    def _evict_if_needed(self) -> None:
+        while len(self._lru) > self._max_entries or (
+            self._total_bytes > self._max_bytes and len(self._lru) > 1
+        ):
+            evicted_id, evicted_bytes = self._lru.popitem(last=False)
+            self._total_bytes = max(0, self._total_bytes - evicted_bytes)
+            self._entries.pop(evicted_id, None)
+            self._textures.pop(evicted_id, None)
+
+    def _compute_padding(self, shape: Shape, x1: float, y1: float, x2: float, y2: float) -> float:
+        sw_pad = shape.style.stroke_width * 0.75 + 2.0
+        pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else sw_pad
+        if shape.text:
+            if shape.type in (ShapeType.TEXT, ShapeType.ARROW, ShapeType.LINE):
+                pad = max(pad, shape.font_size * 0.65 + sw_pad)
+            else:
+                # Boxed labels stay inside bounds; small margin protects ascenders/descenders
+                pad = max(pad, min(12.0, shape.font_size * 0.45) + sw_pad)
+        if shape.type == ShapeType.FRAME:
+            pad = max(pad, 36.0)
+        if shape.rotation:
+            diag = math.hypot(x2 - x1, y2 - y1) * 0.25
+            pad = max(pad, diag + sw_pad)
+        return pad
 
     @staticmethod
     def _key(shape: Shape, dark: bool) -> tuple:
@@ -1075,6 +1138,55 @@ class ShapeRenderCache:
             shape.asset_id,
         )
 
+    def _build_entry(
+        self,
+        shape: Shape,
+        visual_key: tuple,
+        raster_scale: float,
+        *,
+        dark: bool,
+        assets: dict[str, bytes] | None,
+        corner_radius: float,
+    ) -> tuple[tuple, cairo.Surface, float, float, float]:
+        x1, y1, x2, y2 = shape.bounding_box()
+        pad = self._compute_padding(shape, x1, y1, x2, y2)
+        ox = x1 - pad
+        oy = y1 - pad
+        world_w = max(1.0, (x2 - x1) + pad * 2.0)
+        world_h = max(1.0, (y2 - y1) + pad * 2.0)
+        pw = int(math.ceil(world_w * raster_scale))
+        ph = int(math.ceil(world_h * raster_scale))
+
+        use_raster = (
+            shape.type != ShapeType.FRAME
+            and 1 <= pw <= _MAX_RASTER_DIM
+            and 1 <= ph <= _MAX_RASTER_DIM
+            and pw * ph <= _MAX_RASTER_AREA
+        )
+        if use_raster:
+            surface: cairo.Surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+            rec_cr = cairo.Context(surface)
+            rec_cr.scale(raster_scale, raster_scale)
+            rec_cr.translate(-ox, -oy)
+            draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
+            surface.flush()
+            stored_scale = raster_scale
+            byte_size = surface.get_stride() * ph
+        else:
+            extents = cairo.Rectangle(ox, oy, world_w, world_h)
+            surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
+            rec_cr = cairo.Context(surface)
+            draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
+            stored_scale = 0.0
+            byte_size = 1024
+
+        entry = (visual_key, surface, ox, oy, stored_scale)
+        self._entries[shape.id] = entry
+        self._textures.pop(shape.id, None)
+        self._touch(shape.id, byte_size)
+        self._evict_if_needed()
+        return entry
+
     def get_entry(
         self,
         shape: Shape,
@@ -1085,63 +1197,27 @@ class ShapeRenderCache:
         zoom: float = 1.0,
         device_scale: float = 1.0,
     ) -> tuple[tuple, cairo.Surface, float, float, float]:
-        """Return (or build) the cached surface entry for ``shape``."""
+        """Return (or build) the cached Cairo surface entry for ``shape``."""
         effective_zoom = max(zoom * device_scale, 0.05)
         visual_key = (*self._key(shape, dark), corner_radius)
         entry = self._entries.get(shape.id)
         needs_rebuild = entry is None or entry[0] != visual_key
         if not needs_rebuild:
             stored_scale = entry[4]
-            if stored_scale > 0.0:
-                # Hysteresis band prevents mass re-rasterization when zooming smoothly
-                if effective_zoom > stored_scale * 1.45 or effective_zoom < stored_scale * 0.40:
-                    needs_rebuild = True
+            if stored_scale > 0.0 and (
+                effective_zoom > stored_scale * 1.45 or effective_zoom < stored_scale * 0.40
+            ):
+                needs_rebuild = True
         if needs_rebuild:
-            raster_scale = _quantize_raster_scale(effective_zoom)
-            x1, y1, x2, y2 = shape.bounding_box()
-            sw_pad = shape.style.stroke_width * 0.75 + 2.0
-            hl_pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else sw_pad
-            pad = max(hl_pad, shape.font_size * 1.2 if shape.text else sw_pad)
-            if shape.type == ShapeType.FRAME:
-                pad = max(pad, 36.0)
-            if shape.rotation:
-                diag = math.hypot(x2 - x1, y2 - y1) * 0.25
-                pad = max(pad, diag + sw_pad)
-            ox = x1 - pad
-            oy = y1 - pad
-            world_w = max(1.0, (x2 - x1) + pad * 2.0)
-            world_h = max(1.0, (y2 - y1) + pad * 2.0)
-            pw = int(math.ceil(world_w * raster_scale))
-            ph = int(math.ceil(world_h * raster_scale))
-
-            use_raster = (
-                shape.type != ShapeType.FRAME
-                and 1 <= pw <= _MAX_RASTER_DIM
-                and 1 <= ph <= _MAX_RASTER_DIM
-                and pw * ph <= _MAX_RASTER_AREA
+            return self._build_entry(
+                shape,
+                visual_key,
+                _quantize_raster_scale(effective_zoom),
+                dark=dark,
+                assets=assets,
+                corner_radius=corner_radius,
             )
-            if use_raster:
-                surface: cairo.Surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
-                rec_cr = cairo.Context(surface)
-                rec_cr.scale(raster_scale, raster_scale)
-                rec_cr.translate(-ox, -oy)
-                draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
-                surface.flush()
-                stored_scale = raster_scale
-            else:
-                extents = cairo.Rectangle(ox, oy, world_w, world_h)
-                surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
-                rec_cr = cairo.Context(surface)
-                draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
-                stored_scale = 0.0
-
-            if shape.id not in self._entries and len(self._entries) >= self._max_entries:
-                evicted_id = next(iter(self._entries))
-                self._entries.pop(evicted_id, None)
-                self._textures.pop(evicted_id, None)
-            entry = (visual_key, surface, ox, oy, stored_scale)
-            self._entries[shape.id] = entry
-            self._textures.pop(shape.id, None)
+        self._touch(shape.id)
         return entry
 
     def get_texture_entry(
@@ -1154,7 +1230,26 @@ class ShapeRenderCache:
         zoom: float = 1.0,
         device_scale: float = 1.0,
     ) -> tuple[object | None, float, float, float, float]:
-        """Return ``(Gdk.MemoryTexture | None, ox, oy, world_w, world_h)`` for GPU upload."""
+        """Return ``(Gdk.MemoryTexture | None, ox, oy, world_w, world_h)`` for GPU upload.
+
+        Drops the intermediate Cairo ``ImageSurface`` once uploaded to keep RAM low.
+        """
+        effective_zoom = max(zoom * device_scale, 0.05)
+        visual_key = (*self._key(shape, dark), corner_radius)
+        tex_entry = self._textures.get(shape.id)
+        if tex_entry is not None and tex_entry[0] == visual_key:
+            _k, tex, ox, oy, world_w, world_h, stored_scale, _b = tex_entry
+            out_of_band = effective_zoom > stored_scale * 1.45 or effective_zoom < stored_scale * 0.40
+            if not out_of_band:
+                self._touch(shape.id)
+                return (tex, ox, oy, world_w, world_h)
+            if self._frame_rebuilds >= self._frame_budget:
+                # Reuse existing texture smoothly during zoom bursts; sharpen on next frames
+                self._deferred_rebuilds = True
+                self._touch(shape.id)
+                return (tex, ox, oy, world_w, world_h)
+            self._frame_rebuilds += 1
+
         entry = self.get_entry(
             shape,
             dark=dark,
@@ -1171,9 +1266,6 @@ class ShapeRenderCache:
         inv_scale = 1.0 / stored_scale
         world_w = w_px * inv_scale
         world_h = h_px * inv_scale
-        cached_tex = self._textures.get(shape.id)
-        if cached_tex is not None and cached_tex[0] == id(surface):
-            return (cached_tex[1], ox, oy, world_w, world_h)
         try:
             import sys
 
@@ -1189,9 +1281,13 @@ class ShapeRenderCache:
             )
             surface.flush()
             data = bytes(surface.get_data())
-            gbytes = GLib.Bytes.new(data)
-            texture = Gdk.MemoryTexture.new(w_px, h_px, fmt, gbytes, surface.get_stride())
-            self._textures[shape.id] = (id(surface), texture)
+            byte_size = len(data)
+            texture = Gdk.MemoryTexture.new(w_px, h_px, fmt, GLib.Bytes.new(data), surface.get_stride())
+            self._textures[shape.id] = (visual_key, texture, ox, oy, world_w, world_h, stored_scale, byte_size)
+            # Release duplicate Cairo ImageSurface immediately (~50% RAM savings)
+            self._entries.pop(shape.id, None)
+            self._touch(shape.id, byte_size)
+            self._evict_if_needed()
             return (texture, ox, oy, world_w, world_h)
         except Exception:
             return (None, ox, oy, world_w, world_h)
@@ -1228,14 +1324,18 @@ class ShapeRenderCache:
             cr.paint()
 
     def prune(self, live_ids: set[str]) -> None:
-        stale = [sid for sid in self._entries if sid not in live_ids]
+        stale = [sid for sid in self._lru if sid not in live_ids]
         for sid in stale:
-            del self._entries[sid]
+            self._total_bytes = max(0, self._total_bytes - self._lru.pop(sid, 0))
+            self._entries.pop(sid, None)
             self._textures.pop(sid, None)
 
     def clear(self) -> None:
         self._entries.clear()
         self._textures.clear()
+        self._lru.clear()
+        self._total_bytes = 0
+        self._deferred_rebuilds = False
 
 
 def draw_eraser_trail(
