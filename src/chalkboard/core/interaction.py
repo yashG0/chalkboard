@@ -120,11 +120,15 @@ def shape_text_inner_rect(
     h = y2 - y1
     pad_x = min(padding, max(0.0, w * 0.1))
     pad_y = min(padding, max(0.0, h * 0.1))
+    top_extra = 0.0
+    if getattr(shape.type, 'value', shape.type) == 'cylinder':
+        cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+        top_extra = min(h * 0.36, cap_ry * 1.8)
     return (
         x1 + pad_x,
-        y1 + pad_y,
+        y1 + pad_y + top_extra,
         max(20.0, w - pad_x * 2.0),
-        max(20.0, h - pad_y * 2.0),
+        max(20.0, h - pad_y * 2.0 - top_extra),
     )
 
 

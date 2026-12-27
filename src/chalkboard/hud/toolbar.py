@@ -14,6 +14,7 @@ TOOL_ITEMS: tuple[tuple[Tool, str, str, str], ...] = (
     (Tool.RECTANGLE, 'Rect', 'Rectangle', 'R'),
     (Tool.ELLIPSE, 'Ellipse', 'Ellipse', 'O'),
     (Tool.DIAMOND, 'Diamond', 'Diamond', 'D'),
+    (Tool.CYLINDER, 'Database', 'Database (Cylinder)', 'B'),
     (Tool.LINE, 'Line', 'Line', 'L'),
     (Tool.ARROW, 'Arrow', 'Arrow', 'A'),
     (Tool.FREEHAND, 'Pen', 'Freehand Pen', 'P'),
@@ -26,7 +27,7 @@ TOOL_ITEMS: tuple[tuple[Tool, str, str, str], ...] = (
 
 TOOL_GROUPS: tuple[tuple[Tool, ...], ...] = (
     (Tool.SELECT,),
-    (Tool.RECTANGLE, Tool.ELLIPSE, Tool.DIAMOND, Tool.LINE, Tool.ARROW),
+    (Tool.RECTANGLE, Tool.ELLIPSE, Tool.DIAMOND, Tool.CYLINDER, Tool.LINE, Tool.ARROW),
     (Tool.FREEHAND, Tool.HIGHLIGHTER, Tool.ERASER),
     (Tool.TEXT, Tool.NOTE, Tool.FRAME),
 )
@@ -86,6 +87,26 @@ def _make_tool_icon_draw_func(tool: Tool):
             cr.line_to(9.0, 15.8)
             cr.line_to(2.2, 9.0)
             cr.close_path()
+            cr.stroke()
+
+        elif tool == Tool.CYLINDER:
+            # Database cylinder icon
+            cr.save()
+            cr.translate(9.0, 5.0)
+            cr.scale(5.8, 2.3)
+            cr.arc(0.0, 0.0, 1.0, 0.0, 2.0 * math.pi)
+            cr.restore()
+            cr.stroke()
+            cr.move_to(3.2, 5.0)
+            cr.line_to(3.2, 13.0)
+            cr.move_to(14.8, 5.0)
+            cr.line_to(14.8, 13.0)
+            cr.stroke()
+            cr.save()
+            cr.translate(9.0, 13.0)
+            cr.scale(5.8, 2.3)
+            cr.arc(0.0, 0.0, 1.0, 0.0, math.pi)
+            cr.restore()
             cr.stroke()
 
         elif tool == Tool.LINE:

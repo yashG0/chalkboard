@@ -31,6 +31,7 @@ from ..core.hit_test import (
     selection_handles,
 )
 from ..core.rough import (
+    sketchy_cylinder_paths,
     sketchy_diamond_paths,
     sketchy_ellipse_paths,
     sketchy_line_paths,
@@ -40,6 +41,7 @@ from ..core.interaction import SHAPE_TEXT_PADDING, compute_shape_text_height, sh
 from ..core.shape import Shape, ShapeType
 from ..core.style import (
     DEFAULT_DARK_STROKE_HEX,
+    DEFAULT_FONT_FAMILY,
     DEFAULT_LIGHT_STROKE_HEXES,
     FALLBACK_ACCENT_RGBA,
     FONT_FAMILY_TO_PANGO,
@@ -208,7 +210,7 @@ def _make_pango_font_desc(font_family: str, font_size: float):
 def _create_measure_layout(
     text: str,
     font_size: float,
-    font_family: str = 'sans',
+    font_family: str = DEFAULT_FONT_FAMILY,
     *,
     width: float | None = None,
     align: str = 'center',
@@ -229,7 +231,7 @@ def measure_wrapped_text_height(
     text: str,
     max_width: float,
     font_size: float,
-    font_family: str = 'sans',
+    font_family: str = DEFAULT_FONT_FAMILY,
     align: str = 'center',
 ) -> float:
     """Measure wrapped ``text`` height in world units using Pango."""
@@ -278,7 +280,7 @@ def measure_shape_text_height(
 def measure_text_shape_size(
     text: str,
     font_size: float,
-    font_family: str = 'sans',
+    font_family: str = DEFAULT_FONT_FAMILY,
     *,
     max_width: float | None = None,
 ) -> tuple[float, float]:
@@ -307,7 +309,7 @@ def wrap_text_lines_pango(
     text: str,
     max_width: float,
     font_size: float,
-    font_family: str = 'sans',
+    font_family: str = DEFAULT_FONT_FAMILY,
     align: str = 'center',
 ) -> list[str]:
     """Return the exact wrapped line strings computed by Pango."""
@@ -749,14 +751,41 @@ def draw_shape(
                     opacity=opacity,
                     stroke_width=shape.style.stroke_width,
                 )
+            elif shape.type == ShapeType.CYLINDER:
+                _stroke_polylines(
+                    cr,
+                    sketchy_cylinder_paths(min_x, min_y, w, h, shape.seed),
+                    stroke_rgba=stroke_rgba,
+                    opacity=opacity,
+                    stroke_width=shape.style.stroke_width,
+                )
             else:
                 cr.stroke()
         else:
             cr.stroke()
+            # Draw inner front arc of the top cap for clean database cylinders
+            if shape.type == ShapeType.CYLINDER and w > 0.0 and h > 0.0:
+                cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+                cx = min_x + w / 2.0
+                rx = w / 2.0
+                cr.save()
+                cr.new_path()
+                cr.translate(cx, min_y + cap_ry)
+                cr.scale(rx, cap_ry)
+                cr.arc(0.0, 0.0, 1.0, 0.0, math.pi)
+                cr.restore()
+                cr.stroke()
 
     if shape.text and not skip_text:
         cr.set_dash([])
-        _draw_wrapped_shape_text(cr, shape, min_x, min_y, w, h, stroke_rgba, opacity)
+        text_y = min_y
+        text_h = h
+        if shape.type == ShapeType.CYLINDER:
+            cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+            top_extra = min(h * 0.36, cap_ry * 1.8)
+            text_y = min_y + top_extra
+            text_h = max(12.0, h - top_extra)
+        _draw_wrapped_shape_text(cr, shape, min_x, text_y, w, text_h, stroke_rgba, opacity)
 
     cr.restore()
 
@@ -793,6 +822,30 @@ def _build_box_path(
             [(cx, y), (x + w, cy), (cx, y + h), (x, cy)],
             min(corner_radius * 1.25, w * 0.12, h * 0.12),
         )
+    elif shape_type == ShapeType.CYLINDER:
+        if w <= 0.0 or h <= 0.0:
+            return
+        cx = x + w / 2.0
+        rx = w / 2.0
+        cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+        top_cy = y + cap_ry
+        bot_cy = y + h - cap_ry
+        cr.new_path()
+        # Top cap upper half (right -> left over the top)
+        cr.save()
+        cr.translate(cx, top_cy)
+        cr.scale(rx, cap_ry)
+        cr.arc(0.0, 0.0, 1.0, math.pi, 2.0 * math.pi)
+        cr.restore()
+        # Right vertical side down to bottom cap
+        cr.line_to(x + w, bot_cy)
+        # Bottom cap lower half (right -> left under the bottom)
+        cr.save()
+        cr.translate(cx, bot_cy)
+        cr.scale(rx, cap_ry)
+        cr.arc(0.0, 0.0, 1.0, 0.0, math.pi)
+        cr.restore()
+        cr.close_path()
 
 
 def draw_binding_preview(

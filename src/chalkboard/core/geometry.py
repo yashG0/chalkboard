@@ -215,6 +215,24 @@ def anchor_point_toward(
     elif target.type == ShapeType.DIAMOND:
         denom = abs(dx) / rx + abs(dy) / ry
         t = 1.0 / denom if denom > 0.0 else 0.0
+    elif target.type == ShapeType.CYLINDER:
+        w = x2 - x1
+        h = y2 - y1
+        cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+        body_half_h = max(0.0, ry - cap_ry)
+        tx = rx / abs(dx) if dx != 0.0 else float('inf')
+        # Check whether the ray hits the vertical sides before entering the curved caps
+        hit_y = abs(dy) * tx if tx != float('inf') else float('inf')
+        if hit_y <= body_half_h:
+            t = tx
+        else:
+            # Intersect with top/bottom cap ellipse centered at ±body_half_h
+            sy = body_half_h if dy >= 0.0 else -body_half_h
+            a = (dx / rx) ** 2 + (dy / cap_ry) ** 2
+            b = -2.0 * sy * dy / (cap_ry ** 2)
+            c = (sy / cap_ry) ** 2 - 1.0
+            disc = max(0.0, b * b - 4.0 * a * c)
+            t = (-b + math.sqrt(disc)) / (2.0 * a) if a > 0.0 else 0.0
     else:
         tx = rx / abs(dx) if dx != 0.0 else float('inf')
         ty = ry / abs(dy) if dy != 0.0 else float('inf')

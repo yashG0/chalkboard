@@ -518,6 +518,7 @@ class ChalkboardCanvas(Gtk.Widget):
             ShapeType.RECTANGLE,
             ShapeType.ELLIPSE,
             ShapeType.DIAMOND,
+            ShapeType.CYLINDER,
             ShapeType.NOTE,
         ):
             return False
@@ -989,7 +990,12 @@ class ChalkboardCanvas(Gtk.Widget):
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         candidates = [
             s for s in self.document.shapes
-            if s.id != exclude_id and s.type in (ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.DIAMOND)
+            if s.id != exclude_id and s.type in (
+                ShapeType.RECTANGLE,
+                ShapeType.ELLIPSE,
+                ShapeType.DIAMOND,
+                ShapeType.CYLINDER,
+            )
         ]
         return hit_test_shapes(candidates, wx, wy, tolerance=tol)
 
@@ -1052,6 +1058,7 @@ class ChalkboardCanvas(Gtk.Widget):
             ShapeType.RECTANGLE,
             ShapeType.ELLIPSE,
             ShapeType.DIAMOND,
+            ShapeType.CYLINDER,
             ShapeType.LINE,
             ShapeType.ARROW,
             ShapeType.FRAME,
@@ -1719,6 +1726,7 @@ class ChalkboardCanvas(Gtk.Widget):
             Gdk.KEY_o: Tool.ELLIPSE,
             Gdk.KEY_e: Tool.ELLIPSE,
             Gdk.KEY_d: Tool.DIAMOND,
+            Gdk.KEY_b: Tool.CYLINDER,
             Gdk.KEY_l: Tool.LINE,
             Gdk.KEY_a: Tool.ARROW,
             Gdk.KEY_p: Tool.FREEHAND,

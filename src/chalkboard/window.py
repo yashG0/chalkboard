@@ -314,6 +314,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                     ShapeType.RECTANGLE,
                     ShapeType.ELLIPSE,
                     ShapeType.DIAMOND,
+                    ShapeType.CYLINDER,
                     ShapeType.NOTE,
                 ):
                     inner = shape_text_inner_rect(shape)

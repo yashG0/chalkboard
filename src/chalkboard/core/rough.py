@@ -128,6 +128,47 @@ def sketchy_diamond_paths(
     return paths
 
 
+def sketchy_cylinder_paths(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    seed: int,
+    roughness: float = 1.4,
+) -> list[list[Point]]:
+    """Return smooth sketchy strokes for a database cylinder (top cap, sides, bottom arc)."""
+    if w <= 0.0 or h <= 0.0:
+        return []
+    cx = x + w / 2.0
+    rx = w / 2.0
+    ry = max(2.0, min(h * 0.18, w * 0.16))
+    top_cy = y + ry
+    bot_cy = y + h - ry
+    paths: list[list[Point]] = []
+    # Top oval cap
+    paths.extend(sketchy_ellipse_paths(cx, top_cy, rx, ry, seed, roughness=roughness))
+    # Left and right vertical edges
+    paths.extend(
+        _overshoot_line_paths(x, top_cy, x, bot_cy, seed + 131, roughness=roughness, overshoot=False)
+    )
+    paths.extend(
+        _overshoot_line_paths(x + w, top_cy, x + w, bot_cy, seed + 263, roughness=roughness, overshoot=False)
+    )
+    # Bottom visible half-arc (angle 0 -> pi)
+    rng = random.Random(seed + 397)
+    segs = max(16, min(32, int((rx + ry) * 0.4)))
+    amp = min(3.0, max(0.5, min(rx, ry) * 0.06)) * roughness
+    phase = rng.uniform(0.0, 2.0 * math.pi)
+    arc_pts: list[Point] = []
+    for i in range(segs + 1):
+        t = i / segs
+        angle = t * math.pi
+        wobble = math.sin(t * math.pi) * amp * math.sin(angle * 3.0 + phase)
+        arc_pts.append((cx + rx * math.cos(angle), bot_cy + ry * math.sin(angle) + wobble))
+    paths.append(arc_pts)
+    return paths
+
+
 def sketchy_ellipse_paths(
     cx: float,
     cy: float,

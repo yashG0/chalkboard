@@ -75,7 +75,7 @@ def point_in_shape(
         )
         return in_title or on_edge
 
-    if shape.type == ShapeType.RECTANGLE:
+    if shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
         return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
 
     if shape.type == ShapeType.ELLIPSE:

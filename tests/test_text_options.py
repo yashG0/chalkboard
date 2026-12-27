@@ -109,7 +109,8 @@ class TestTextOptionsCore(unittest.TestCase):
         from chalkboard.canvas.fonts import ensure_bundled_fonts
         from chalkboard.core.style import FONT_FAMILIES, normalize_font_family
 
-        self.assertEqual(FONT_FAMILIES, (('sans', 'Sans'), ('draw', 'Draw'), ('mono', 'Mono')))
+        self.assertEqual(FONT_FAMILIES, (('draw', 'Draw'), ('sans', 'Sans'), ('mono', 'Mono')))
+        self.assertEqual(DEFAULT_FONT_FAMILY, 'draw')
         self.assertEqual(normalize_font_family('serif'), 'draw')
         self.assertEqual(normalize_font_family('DRAW'), 'draw')
         registered = ensure_bundled_fonts()

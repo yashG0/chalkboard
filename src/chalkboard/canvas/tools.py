@@ -13,6 +13,7 @@ class Tool(StrEnum):
     RECTANGLE = 'rectangle'
     ELLIPSE = 'ellipse'
     DIAMOND = 'diamond'
+    CYLINDER = 'cylinder'
     LINE = 'line'
     ARROW = 'arrow'
     FREEHAND = 'freehand'
@@ -28,6 +29,7 @@ class Tool(StrEnum):
             Tool.RECTANGLE,
             Tool.ELLIPSE,
             Tool.DIAMOND,
+            Tool.CYLINDER,
             Tool.LINE,
             Tool.ARROW,
             Tool.FREEHAND,

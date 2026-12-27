@@ -30,6 +30,7 @@ class ShapeType(StrEnum):
     RECTANGLE = 'rectangle'
     ELLIPSE = 'ellipse'
     DIAMOND = 'diamond'
+    CYLINDER = 'cylinder'
     LINE = 'line'
     ARROW = 'arrow'
     FREEHAND = 'freehand'
@@ -43,7 +44,7 @@ class ShapeType(StrEnum):
 class Shape:
     """Base geometric shape stored in world coordinates.
 
-    - Box shapes (rectangle, ellipse, diamond, text): ``(x, y)`` is the origin
+    - Box shapes (rectangle, ellipse, diamond, cylinder, text): ``(x, y)`` is the origin
       corner and ``(width, height)`` are the signed extents.
     - Line / arrow: ``(x, y)`` is the start point and ``(x + width, y + height)``
       is the end point.

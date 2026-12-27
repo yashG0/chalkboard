@@ -5,6 +5,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from ..core.style import (
     DEFAULT_DARK_STROKE_HEX,
+    DEFAULT_FONT_FAMILY,
     DEFAULT_STROKE,
     FONT_FAMILY_TO_CSS,
     normalize_font_family,
@@ -32,7 +33,7 @@ class TextEditorOverlay:
         self._closing = False
         self._pending_close_id = 0
         self._font_px = 16.0
-        self._font_family = 'sans'
+        self._font_family = DEFAULT_FONT_FAMILY
         self._align = 'left'
 
     @property
@@ -49,7 +50,7 @@ class TextEditorOverlay:
         width: float = 180.0,
         height: float = 36.0,
         font_px: float = 16.0,
-        font_family: str = 'sans',
+        font_family: str = DEFAULT_FONT_FAMILY,
         align: str | None = None,
         centered: bool = False,
         dark: bool = False,
@@ -136,7 +137,7 @@ class TextEditorOverlay:
         else:
             buf.place_cursor(buf.get_end_iter())
 
-    def _apply_css(self, *, font_px: float, font_family: str = 'sans', dark: bool) -> None:
+    def _apply_css(self, *, font_px: float, font_family: str = DEFAULT_FONT_FAMILY, dark: bool) -> None:
         if self._css_provider is None:
             return
         fg = DEFAULT_DARK_STROKE_HEX if dark else DEFAULT_STROKE

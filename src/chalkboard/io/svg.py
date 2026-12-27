@@ -348,6 +348,28 @@ def _shape_to_svg(
             if r > 0:
                 segs.append(f'Q {cur_pt[0]:.2f} {cur_pt[1]:.2f} {p_out[0]:.2f} {p_out[1]:.2f}')
         body = f'  <path d="{" ".join(segs)} Z"{common} />'
+    elif shape.type == ShapeType.CYLINDER:
+        rx = w / 2.0
+        cap_ry = max(2.0, min(h * 0.18, w * 0.16))
+        top_y = y1 + cap_ry
+        bot_y = y2 - cap_ry
+        cyl_d = (
+            f'M {x1:.2f} {top_y:.2f}'
+            f' A {rx:.2f} {cap_ry:.2f} 0 0 1 {x2:.2f} {top_y:.2f}'
+            f' L {x2:.2f} {bot_y:.2f}'
+            f' A {rx:.2f} {cap_ry:.2f} 0 0 1 {x1:.2f} {bot_y:.2f}'
+            f' Z'
+        )
+        cap_d = f'M {x1:.2f} {top_y:.2f} A {rx:.2f} {cap_ry:.2f} 0 0 0 {x2:.2f} {top_y:.2f}'
+        body = (
+            f'  <path d="{cyl_d}"{common} />\n'
+            f'  <path d="{cap_d}" fill="none" stroke={quoteattr(stroke)}'
+            f' stroke-width="{sw:.2f}"{dash_attr}{op_attr}{tf_attr} />'
+        )
+        if shape.text:
+            top_extra = min(h * 0.36, cap_ry * 1.8)
+            return body + _svg_box_text(shape, x1, y1 + top_extra, w, max(12.0, h - top_extra), stroke, op_attr, tf_attr)
+        return body
     else:
         return ''
 

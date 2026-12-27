@@ -38,12 +38,12 @@ def page_bounds(preset: str) -> tuple[float, float, float, float]:
 DEFAULT_FILL = 'transparent'
 DEFAULT_STROKE_WIDTH = 2.0
 DEFAULT_OPACITY = 1.0
-DEFAULT_FONT_FAMILY = 'sans'
+DEFAULT_FONT_FAMILY = 'draw'
 DEFAULT_FONT_SIZE = 18.0
 
 FONT_FAMILIES: tuple[tuple[str, str], ...] = (
-    ('sans', 'Sans'),
     ('draw', 'Draw'),
+    ('sans', 'Sans'),
     ('mono', 'Mono'),
 )
 FONT_FAMILY_TO_PANGO: dict[str, str] = {
@@ -285,6 +285,7 @@ _TOOL_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
     'rectangle': (True, True, True, True, True),
     'ellipse': (True, True, True, True, True),
     'diamond': (True, True, True, True, True),
+    'cylinder': (True, True, True, True, True),
     'line': (True, False, True, True, True),
     'arrow': (True, False, True, True, True),
     'freehand': (True, False, True, True, False),
@@ -298,6 +299,7 @@ _SHAPE_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
     'rectangle': (True, True, True, True, True),
     'ellipse': (True, True, True, True, True),
     'diamond': (True, True, True, True, True),
+    'cylinder': (True, True, True, True, True),
     'line': (True, False, True, True, True),
     'arrow': (True, False, True, True, True),
     'freehand': (True, False, True, True, False),
