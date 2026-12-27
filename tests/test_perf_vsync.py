@@ -88,5 +88,52 @@ class TestVSyncAnimations(unittest.TestCase):
         self.assertAlmostEqual(step_120, step_60 * 0.5, delta=0.05)
 
 
+class TestShapeRenderCache(unittest.TestCase):
+    def test_raster_cache_uses_image_surface_and_hysteresis(self):
+        import cairo
+
+        from chalkboard.canvas.renderer import ShapeRenderCache
+        from chalkboard.core.shape import ShapeType, new_shape
+
+        cache = ShapeRenderCache()
+        shape = new_shape(ShapeType.RECTANGLE, 10, 20, 120, 70, text='Hi')
+        out = cairo.ImageSurface(cairo.FORMAT_ARGB32, 300, 200)
+        cr = cairo.Context(out)
+
+        cache.draw_cached(cr, shape, zoom=1.0, device_scale=1.0)
+        first_entry = cache._entries[shape.id]
+        self.assertIsInstance(first_entry[1], cairo.ImageSurface)
+        self.assertEqual(first_entry[4], 1.0)
+
+        # Small zoom change inside hysteresis band reuses exact same surface object
+        cache.draw_cached(cr, shape, zoom=1.18, device_scale=1.0)
+        self.assertIs(cache._entries[shape.id][1], first_entry[1])
+
+        # Large zoom change (> 1.45x) rebuilds at sharper bucket
+        cache.draw_cached(cr, shape, zoom=2.0, device_scale=1.0)
+        zoomed_entry = cache._entries[shape.id]
+        self.assertIsNot(zoomed_entry[1], first_entry[1])
+        self.assertGreaterEqual(zoomed_entry[4], 2.0)
+
+    def test_frame_and_oversized_shapes_fall_back_to_recording_surface(self):
+        import cairo
+
+        from chalkboard.canvas.renderer import ShapeRenderCache
+        from chalkboard.core.shape import ShapeType, new_shape
+
+        cache = ShapeRenderCache()
+        frame = new_shape(ShapeType.FRAME, 0, 0, 300, 200, text='Section')
+        huge = new_shape(ShapeType.RECTANGLE, 0, 0, 2000, 2000)
+        out = cairo.ImageSurface(cairo.FORMAT_ARGB32, 300, 200)
+        cr = cairo.Context(out)
+
+        cache.draw_cached(cr, frame, zoom=1.0)
+        cache.draw_cached(cr, huge, zoom=1.0)
+        self.assertIsInstance(cache._entries[frame.id][1], cairo.RecordingSurface)
+        self.assertEqual(cache._entries[frame.id][4], 0.0)
+        self.assertIsInstance(cache._entries[huge.id][1], cairo.RecordingSurface)
+        self.assertEqual(cache._entries[huge.id][4], 0.0)
+
+
 if __name__ == '__main__':
     unittest.main()

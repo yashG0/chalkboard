@@ -937,12 +937,26 @@ def draw_selection_overlay(
         cr.restore()
 
 
+_MAX_RASTER_DIM = 1024
+_MAX_RASTER_AREA = 512 * 512
+
+
+def _quantize_raster_scale(effective_zoom: float) -> float:
+    """Return a ceiling half-stop power-of-two scale in [0.5, 4.0] so bitmaps stay crisp."""
+    z = max(effective_zoom, 0.05)
+    if 0.99 <= z <= 1.01:
+        return 1.0
+    return min(4.0, max(0.5, 2.0 ** (math.ceil(math.log2(z) * 2.0) / 2.0)))
+
+
 class ShapeRenderCache:
-    """Caches per-shape Cairo recording surfaces keyed by shape visual state."""
+    """Caches per-shape rasterized ImageSurfaces (with vector RecordingSurface fallback)."""
 
     def __init__(self, max_entries: int = 4096):
         self._max_entries = max_entries
-        self._entries: dict[str, tuple[tuple, cairo.RecordingSurface]] = {}
+        # id -> (key, surface, origin_x, origin_y, raster_scale)
+        # raster_scale == 0.0 denotes a vector RecordingSurface in world coordinates.
+        self._entries: dict[str, tuple[tuple, cairo.Surface, float, float, float]] = {}
 
     @staticmethod
     def _key(shape: Shape, dark: bool) -> tuple:
@@ -974,6 +988,7 @@ class ShapeRenderCache:
             shape.text_align,
             shape.start_arrow,
             shape.end_arrow,
+            shape.asset_id,
         )
 
     def draw_cached(
@@ -984,26 +999,74 @@ class ShapeRenderCache:
         dark: bool = False,
         assets: dict[str, bytes] | None = None,
         corner_radius: float = 8.0,
+        zoom: float = 1.0,
+        device_scale: float = 1.0,
     ) -> None:
-        key = (*self._key(shape, dark), corner_radius)
+        effective_zoom = max(zoom * device_scale, 0.05)
+        visual_key = (*self._key(shape, dark), corner_radius)
         entry = self._entries.get(shape.id)
-        if entry is None or entry[0] != key:
+        needs_rebuild = entry is None or entry[0] != visual_key
+        if not needs_rebuild:
+            stored_scale = entry[4]
+            if stored_scale > 0.0:
+                # Hysteresis band prevents mass re-rasterization when zooming smoothly
+                if effective_zoom > stored_scale * 1.45 or effective_zoom < stored_scale * 0.40:
+                    needs_rebuild = True
+        if needs_rebuild:
+            raster_scale = _quantize_raster_scale(effective_zoom)
             x1, y1, x2, y2 = shape.bounding_box()
-            hl_pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else 4.0
-            pad = max(hl_pad, shape.font_size * 1.2 if shape.text else 4.0)
+            sw_pad = shape.style.stroke_width * 0.75 + 2.0
+            hl_pad = max(16.0, shape.style.stroke_width * 4.0) if shape.is_highlighter else sw_pad
+            pad = max(hl_pad, shape.font_size * 1.2 if shape.text else sw_pad)
             if shape.type == ShapeType.FRAME:
                 pad = max(pad, 36.0)
-            extents = cairo.Rectangle(x1 - pad, y1 - pad, (x2 - x1) + pad * 2.0, (y2 - y1) + pad * 2.0)
-            surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
-            rec_cr = cairo.Context(surface)
-            draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
-            if len(self._entries) >= self._max_entries:
-                self._entries.clear()
-            entry = (key, surface)
+            if shape.rotation:
+                diag = math.hypot(x2 - x1, y2 - y1) * 0.25
+                pad = max(pad, diag + sw_pad)
+            ox = x1 - pad
+            oy = y1 - pad
+            world_w = max(1.0, (x2 - x1) + pad * 2.0)
+            world_h = max(1.0, (y2 - y1) + pad * 2.0)
+            pw = int(math.ceil(world_w * raster_scale))
+            ph = int(math.ceil(world_h * raster_scale))
+
+            use_raster = (
+                shape.type != ShapeType.FRAME
+                and 1 <= pw <= _MAX_RASTER_DIM
+                and 1 <= ph <= _MAX_RASTER_DIM
+                and pw * ph <= _MAX_RASTER_AREA
+            )
+            if use_raster:
+                surface: cairo.Surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+                rec_cr = cairo.Context(surface)
+                rec_cr.scale(raster_scale, raster_scale)
+                rec_cr.translate(-ox, -oy)
+                draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
+                stored_scale = raster_scale
+            else:
+                extents = cairo.Rectangle(ox, oy, world_w, world_h)
+                surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, extents)
+                rec_cr = cairo.Context(surface)
+                draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
+                stored_scale = 0.0
+
+            if shape.id not in self._entries and len(self._entries) >= self._max_entries:
+                self._entries.pop(next(iter(self._entries)), None)
+            entry = (visual_key, surface, ox, oy, stored_scale)
             self._entries[shape.id] = entry
 
-        cr.set_source_surface(entry[1], 0.0, 0.0)
-        cr.paint()
+        _k, surface, ox, oy, stored_scale = entry
+        if stored_scale > 0.0:
+            cr.save()
+            cr.translate(ox, oy)
+            inv_scale = 1.0 / stored_scale
+            cr.scale(inv_scale, inv_scale)
+            cr.set_source_surface(surface, 0.0, 0.0)
+            cr.paint()
+            cr.restore()
+        else:
+            cr.set_source_surface(surface, 0.0, 0.0)
+            cr.paint()
 
     def prune(self, live_ids: set[str]) -> None:
         stale = [sid for sid in self._entries if sid not in live_ids]
@@ -1085,6 +1148,7 @@ def render_scene(
     corner_radius: float = 8.0,
     page_mode: bool = False,
     page_preset: str = 'slide_16_9',
+    device_scale: float = 1.0,
 ) -> None:
     """Render the full canvas scene: grid, shapes, previews, selection, draft."""
     draw_grid(
@@ -1123,32 +1187,42 @@ def render_scene(
                 dark=dark,
                 assets=assets,
                 corner_radius=corner_radius,
+                zoom=camera.zoom,
+                device_scale=device_scale,
             )
         else:
             draw_shape(cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
 
-    # Render frames at the bottom, highlighters next, then normal shapes on top
+    # Single-pass culling, layer bucketing, binding preview lookup, and selection collection
+    frames: list[Shape] = []
+    highlighters: list[Shape] = []
+    normal: list[Shape] = []
+    binding_preview_shape: Shape | None = None
+    selected_shapes: list[Shape] = []
+    sel_ids = selected_ids or None
     for shape in shapes:
-        if shape.type == ShapeType.FRAME and shape.intersects_rect(visible):
-            _draw_one(shape)
+        if binding_preview_id and shape.id == binding_preview_id:
+            binding_preview_shape = shape
+        if sel_ids and shape.id in sel_ids:
+            selected_shapes.append(shape)
+        if not shape.intersects_rect(visible):
+            continue
+        if shape.type == ShapeType.FRAME:
+            frames.append(shape)
+        elif shape.is_highlighter:
+            highlighters.append(shape)
+        else:
+            normal.append(shape)
 
-    for shape in shapes:
-        if shape.is_highlighter and shape.type != ShapeType.FRAME and shape.intersects_rect(visible):
-            _draw_one(shape)
+    for shape in frames:
+        _draw_one(shape)
+    for shape in highlighters:
+        _draw_one(shape)
+    for shape in normal:
+        _draw_one(shape)
 
-    for shape in shapes:
-        if (
-            not shape.is_highlighter
-            and shape.type != ShapeType.FRAME
-            and shape.intersects_rect(visible)
-        ):
-            _draw_one(shape)
-
-    if binding_preview_id:
-        for shape in shapes:
-            if shape.id == binding_preview_id:
-                draw_binding_preview(cr, camera, shape, accent_rgba=accent_rgba)
-                break
+    if binding_preview_shape is not None:
+        draw_binding_preview(cr, camera, binding_preview_shape, accent_rgba=accent_rgba)
 
     if draft_shape is not None:
         draw_shape(cr, draft_shape, dark=dark, alpha_multiplier=0.75, corner_radius=corner_radius)
@@ -1159,11 +1233,6 @@ def render_scene(
     if eraser_trail:
         draw_eraser_trail(cr, camera, eraser_trail)
 
-    selected_shapes = (
-        [s for s in shapes if s.id in selected_ids]
-        if selected_ids
-        else []
-    )
     if selected_shapes or marquee_rect is not None:
         draw_selection_overlay(
             cr,

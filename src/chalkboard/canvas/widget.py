@@ -1779,4 +1779,5 @@ class ChalkboardCanvas(Gtk.Widget):
             corner_radius=self.corner_radius,
             page_mode=self.page_mode,
             page_preset=self.page_preset,
+            device_scale=float(max(1, self.get_scale_factor())),
         )
