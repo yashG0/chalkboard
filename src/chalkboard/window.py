@@ -6,11 +6,13 @@
 
 import logging
 from pathlib import Path
+import threading
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .canvas.text_overlay import TextEditorOverlay
 from .canvas.widget import ChalkboardCanvas
+from .core.camera import Camera
 from .core.document import Document
 from .core.geometry import arrow_midpoint
 from .core.interaction import (
@@ -118,6 +120,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.connect('notify::default-height', lambda *_: GLib.idle_add(self._reclamp_inspector))
         self.connect('notify::maximized', lambda *_: GLib.idle_add(self._reclamp_inspector))
 
+        self._recovery_lock = threading.Lock()
+        self._recovery_gen = 0
         self._autosave_id = GLib.timeout_add_seconds(AUTOSAVE_INTERVAL_SECONDS, self._on_autosave)
         self._setup_responsive_layout()
         self._update_inspector_visibility()
@@ -196,8 +200,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         return False
 
     def _clear_all_recovery(self) -> None:
-        clear_chalk_recovery()
-        clear_recovery()
+        with self._recovery_lock:
+            self._recovery_gen += 1
+            clear_chalk_recovery()
+            clear_recovery()
 
     def _flush_text_editor(self) -> None:
         if self._text_editor.is_open:
@@ -233,16 +239,37 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _on_autosave(self) -> bool:
-        if self._dirty:
-            try:
-                if self.canvas.assets:
-                    save_chalk_recovery(self.canvas.document, self.canvas.camera, self.canvas.assets)
-                    clear_recovery()
-                else:
-                    save_recovery(self.canvas.document, self.canvas.camera)
-                    clear_chalk_recovery()
-            except (OSError, DocumentError) as exc:
-                _log.warning('Autosave failed: %s', exc)
+        if not self._dirty:
+            return True
+        # Snapshot immutable data on the GTK main thread; write & fsync off-thread
+        doc_snap = Document.from_dict(self.canvas.document.to_dict())
+        cam = self.canvas.camera
+        cam_snap = Camera(
+            x=cam.x,
+            y=cam.y,
+            zoom=cam.zoom,
+            min_zoom=cam.min_zoom,
+            max_zoom=cam.max_zoom,
+        )
+        assets_snap = dict(self.canvas.assets)
+        with self._recovery_lock:
+            gen = self._recovery_gen
+
+        def _worker() -> None:
+            with self._recovery_lock:
+                if gen != self._recovery_gen:
+                    return
+                try:
+                    if assets_snap:
+                        save_chalk_recovery(doc_snap, cam_snap, assets_snap)
+                        clear_recovery()
+                    else:
+                        save_recovery(doc_snap, cam_snap)
+                        clear_chalk_recovery()
+                except (OSError, DocumentError) as exc:
+                    _log.warning('Autosave failed: %s', exc)
+
+        threading.Thread(target=_worker, name='chalkboard-autosave', daemon=True).start()
         return True
 
     def _on_canvas_tool_lock_changed(self, _canvas, locked: bool) -> None:
