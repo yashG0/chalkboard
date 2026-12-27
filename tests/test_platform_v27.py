@@ -90,7 +90,11 @@ class TestPlatformModule(unittest.TestCase):
 
 class TestBundledDrawFontLoaded(unittest.TestCase):
     def test_pango_actually_resolves_shantell_sans_informal(self):
-        from chalkboard.canvas.fonts import ensure_bundled_fonts, verify_font_available
+        from chalkboard.canvas.fonts import (
+            describe_pango_font_env,
+            ensure_bundled_fonts,
+            verify_font_available,
+        )
 
         registered = ensure_bundled_fonts()
         self.assertTrue(
@@ -100,7 +104,7 @@ class TestBundledDrawFontLoaded(unittest.TestCase):
         # Prove Pango exposes the exact font family (not a silent fallback to Sans)
         self.assertTrue(
             verify_font_available('Shantell Sans Informal'),
-            'Pango font map does not expose "Shantell Sans Informal"',
+            f'Pango font map does not expose "Shantell Sans Informal" ({describe_pango_font_env()})',
         )
 
 

@@ -2,8 +2,9 @@
 """Cross-platform runtime registration for bundled Chalkboard fonts.
 
 - Linux: fontconfig (``libfontconfig.so.1``)
-- Windows: Win32 ``gdi32.AddFontResourceExW(..., FR_PRIVATE, 0)`` and
-  ``libfontconfig-1.dll`` if bundled (MSYS2 Pango may use either backend)
+- Windows: ``Pango.FontMap.add_font_file`` (Pango >= 1.56, DirectWrite-safe),
+  plus Win32 ``gdi32.AddFontResourceExW(..., FR_PRIVATE, 0)`` and
+  ``libfontconfig-1.dll`` if bundled (older Pango / GDI fallback)
 - macOS: CoreText ``CTFontManagerRegisterFontsForURL`` (process scope) and
   ``libfontconfig.1.dylib`` if available
 """
@@ -114,6 +115,29 @@ def _register_macos(path: str) -> bool:
         return False
 
 
+def _register_pango(path: str) -> bool:
+    """Register a font file directly on Pango's active FontMap (Pango >= 1.56).
+
+    DirectWrite on Windows ignores GDI ``AddFontResourceExW(..., FR_PRIVATE)``,
+    so ``add_font_file`` is required for MSYS2 / DirectWrite Pango builds.
+    """
+    try:
+        import gi
+
+        gi.require_version('Pango', '1.0')
+        gi.require_version('PangoCairo', '1.0')
+        from gi.repository import PangoCairo
+
+        font_map = PangoCairo.font_map_get_default()
+        if not hasattr(font_map, 'add_font_file'):
+            _log.debug('Pango FontMap %s does not support add_font_file', type(font_map).__name__)
+            return False
+        return bool(font_map.add_font_file(path))
+    except Exception as exc:
+        _log.warning('Pango FontMap.add_font_file failed for %s: %s', path, exc)
+        return False
+
+
 def ensure_bundled_fonts(pkgdatadir: str | None = None) -> list[str]:
     """Register bundled fonts for the current process across Linux, Windows, and macOS.
 
@@ -133,9 +157,12 @@ def ensure_bundled_fonts(pkgdatadir: str | None = None) -> list[str]:
                 continue
             ok = _register_fontconfig(key)
             if is_windows():
+                ok = _register_pango(key) or ok
                 ok = _register_windows(key) or ok
             elif is_macos():
                 ok = _register_macos(key) or ok
+            if not ok:
+                ok = _register_pango(key)
             if ok:
                 _REGISTERED_FILES.add(key)
             else:
@@ -143,6 +170,25 @@ def ensure_bundled_fonts(pkgdatadir: str | None = None) -> list[str]:
         if found_any:
             break
     return sorted(_REGISTERED_FILES)
+
+
+def describe_pango_font_env() -> str:
+    """Return Pango version and FontMap type for diagnostic test messages."""
+    try:
+        import gi
+
+        gi.require_version('Pango', '1.0')
+        gi.require_version('PangoCairo', '1.0')
+        from gi.repository import Pango, PangoCairo
+
+        font_map = PangoCairo.font_map_get_default()
+        return (
+            f'pango={Pango.version_string()}, '
+            f'font_map={type(font_map).__name__}, '
+            f'add_font_file={hasattr(font_map, "add_font_file")}'
+        )
+    except Exception as exc:
+        return f'pango_probe_error={exc}'
 
 
 def verify_font_available(family_name: str) -> bool:

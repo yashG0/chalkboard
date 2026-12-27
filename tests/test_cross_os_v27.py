@@ -56,9 +56,14 @@ class TestCrossOsChalkCompatibility(unittest.TestCase):
         self.assertEqual(asset_hash(assets[img.asset_id]), img.asset_id)
 
         # Export must succeed from loaded cross-OS fixture on every OS
+        # Join <tspan> children because Pango wrap metrics vary across OSes/fonts.
         svg = export_svg_string(doc, dark=True, assets=assets)
-        ET.fromstring(svg)
-        self.assertIn('नमस्ते चॉकबोर्ड', svg)
+        root = ET.fromstring(svg)
+        svg_texts = [
+            ' '.join(''.join(el.itertext()).split())
+            for el in root.iter('{http://www.w3.org/2000/svg}text')
+        ]
+        self.assertIn('नमस्ते चॉकबोर्ड', svg_texts)
         png = export_png_bytes(doc, scale=1, dark=True, assets=assets)
         self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
 
