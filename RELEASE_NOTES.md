@@ -1,5 +1,23 @@
 # Chalkboard Release Notes
 
+## v2.6.0 — Memory Efficiency, Background Autosave & Spatial Indexing (2026-12-27)
+
+Performance, stability, and UX polish release tuned for all Linux devices (including low-RAM laptops, Raspberry Pi, and HiDPI displays).
+
+### Performance & Reliability
+- **~50% Less Shape-Cache RAM:** `ShapeRenderCache` immediately releases the intermediate Cairo `ImageSurface` once uploaded to a GPU `Gdk.MemoryTexture` (zero duplicate pixel buffers).
+- **64 MB Byte-Budgeted LRU Cache:** True LRU eviction capped by real byte footprint instead of raw shape count (`4,096`), protecting 4 GB / 8 GB devices and `2×`/`3×` HiDPI setups.
+- **Per-Frame Zoom Rebuild Budget:** Sudden zoom jumps (`1.0×` → `2.0×`) keep displaying smoothly scaled GPU textures while upgrading at most `20` shapes per frame (`8.07 ms` vs. `397 ms` burst hitch on 500 shapes).
+- **Background Autosave & Crash Recovery:** Offloaded `.chalk` ZIP / JSON writes and `fsync` to a serialized daemon worker thread with a generation guard so cleared/saved boards can never be resurrected.
+- **Uniform-Grid Spatial Index (`SpatialGrid`):** Pure-Python `256 px` spatial grid drops viewport culling on `10,000` shapes from `4.54 ms` → **`0.032 ms`** (**141× faster**), plus tighter padding around boxed text textures.
+
+### Bug Fixes & UX
+- Fixed `Adw.AboutDialog` What's New parsing error by replacing unsupported `<b>` tags with `<em>` and `<code>`.
+- Fixed text-edit ghost box shift caused by calling `append_cairo()` inside a transformed `Gtk.Snapshot` node.
+- Enabled tldraw-style multi-selection dragging from anywhere inside the dashed orange selection box.
+
+---
+
 ## v2.5.0 — GPU Rendering, Draw Font, Database Shape & tldraw Arrows (2026-12-27)
 
 Major quality, performance, and diagramming upgrade.

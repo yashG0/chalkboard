@@ -236,15 +236,16 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
-            release_notes_version='2.5.0',
+            release_notes_version='2.6.0',
             release_notes=(
-                '<p>Major feel, typography, diagramming, and GPU rendering upgrade.</p>'
+                '<p>Memory, responsiveness, and multi-selection polish release for all Linux devices.</p>'
                 '<ul>'
-                '<li>GPU-accelerated canvas compositing using cached GTK4 textures with VSync frame-clock animations</li>'
-                '<li>Bundled tldraw-style <em>Draw</em> font (Shantell Sans Informal) as the new default font</li>'
-                '<li>New <em>Database (Cylinder)</em> shape with shortcut <code>B</code>, sketchy mode, SVG/PNG export, and cap-aware arrow anchoring</li>'
-                '<li>Smarter tldraw-style arrows: straight horizontal/vertical midline routing and minimal endpoint/bend selection handles</li>'
-                '<li>Smooth Style Inspector dragging with identical collapsed and expanded widths</li>'
+                '<li>Cut shape-cache RAM in half by releasing duplicate Cairo surfaces after uploading <code>Gdk.MemoryTexture</code> objects</li>'
+                '<li>Added a 64 MB byte-budgeted LRU cache to protect low-RAM laptops and HiDPI displays</li>'
+                '<li>Added a per-frame zoom rebuild budget so sudden zoom jumps stay smooth</li>'
+                '<li>Moved autosave and crash-recovery writes onto a serialized background worker thread</li>'
+                '<li>Added a uniform-grid spatial index (141x faster culling on 10,000 shapes) and tighter texture padding</li>'
+                '<li>Fixed text-edit ghost box misalignment and enabled dragging anywhere inside a multi-selection box</li>'
                 '</ul>'
             ),
             translator_credits=_('translator-credits'),

@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.5.0
+Version:        2.6.0
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,6 +65,9 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Sun Dec 27 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.0-1
+- Update to Chalkboard 2.6.0 (64 MB LRU, zero-dup GPU cache, async autosave, SpatialGrid, bug fixes)
+
 * Sun Dec 27 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.5.0-1
 - Update to Chalkboard 2.5.0 (GPU texture cache, Draw font, cylinder shape, tldraw arrows, What's New)
 
