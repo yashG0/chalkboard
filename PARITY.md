@@ -5,7 +5,8 @@
 > - A feature is `Pass` **only** if it was actually run on that OS.
 > - Automated CI results do **not** count for manual hardware/desktop-integration checks.
 > - `v2.7.0` must not be released while any core feature is `Fail` or `Untested`.
-> - Baseline commit: `262557d` (`v2.6.1`). Windows and macOS spike jobs have been added to `.github/workflows/ci.yml` but have **not yet been pushed or run**.
+> - Baseline commit: `119a474` (`v2.6.1` + Phase 1 & Phase 2).
+> - Latest CI run inspected: [`52113658927`](https://github.com/yashG0/chalkboard/actions/runs/52113658927) (`d70c4ab`): Linux **Pass**, macOS (Homebrew) **Pass**, Windows (MSYS2 UCRT64) **Fail** (needs raw log artifact `meson-test-log-windows` to inspect).
 
 ## Feature Parity (from `README.md`)
 
