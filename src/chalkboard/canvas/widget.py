@@ -2058,8 +2058,11 @@ class ChalkboardCanvas(Gtk.Widget):
         # plain screen space with explicit scale/translate so GSK never misaligns them.
         if frames or highlighters or normal:
             self._render_cache.begin_frame(rebuild_budget=20)
+            px_scale = max(cam.zoom * device_scale, 1e-6)
+            snap_cx = round(cam.x * px_scale) / px_scale
+            snap_cy = round(cam.y * px_scale) / px_scale
             origin_pt = Graphene.Point()
-            origin_pt.init(-cam.x, -cam.y)
+            origin_pt.init(-snap_cx, -snap_cy)
             tex_open = False
             fallback_cr = None
 

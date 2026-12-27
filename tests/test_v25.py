@@ -61,6 +61,16 @@ class TestGpuTextureCacheAndWhatsNew(unittest.TestCase):
         self.assertIs(tex2, tex1)
         self.assertEqual((ox1, oy1), (ox2, oy2))
 
+        # Zooming out to 0.68x and back to 1.0x must never stretch a blurry 0.707x texture
+        s2 = new_shape(ShapeType.TEXT, 10.3, 10.7, 160, 32, text='Crisp Text')
+        cache.get_texture_entry(s2, zoom=0.68, device_scale=1.0)
+        self.assertGreaterEqual(cache._textures[s2.id][6], 1.0)
+        tex_1x, ox_1x, oy_1x, _, _ = cache.get_texture_entry(s2, zoom=1.0, device_scale=1.0)
+        self.assertIsNotNone(tex_1x)
+        self.assertGreaterEqual(cache._textures[s2.id][6], 1.0)
+        self.assertAlmostEqual(ox_1x, round(ox_1x), places=6)
+        self.assertAlmostEqual(oy_1x, round(oy_1x), places=6)
+
         cache.prune(set())
         self.assertEqual(cache._textures, {})
 

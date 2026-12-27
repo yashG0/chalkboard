@@ -1032,9 +1032,13 @@ _MAX_RASTER_AREA = 512 * 512
 
 
 def _quantize_raster_scale(effective_zoom: float) -> float:
-    """Return a ceiling half-stop power-of-two scale in [0.5, 4.0] so bitmaps stay crisp."""
+    """Return a ceiling half-stop power-of-two scale in [1.0, 4.0] (or 0.5 far out).
+
+    Flooring at 1.0 for normal working zooms (>= 0.50) avoids caching blurry
+    sub-1x textures (e.g. 0.707x at 68%) that look smeared when zoomed to 100%.
+    """
     z = max(effective_zoom, 0.05)
-    if 0.99 <= z <= 1.01:
+    if 0.50 <= z <= 1.01:
         return 1.0
     return min(4.0, max(0.5, 2.0 ** (math.ceil(math.log2(z) * 2.0) / 2.0)))
 
@@ -1182,6 +1186,13 @@ class ShapeRenderCache:
             and pw * ph <= _MAX_RASTER_AREA
         )
         if use_raster:
+            # Snap texture origin to integer texels to avoid half-pixel bilinear blur
+            ox = math.floor(ox * raster_scale) / raster_scale
+            oy = math.floor(oy * raster_scale) / raster_scale
+            world_w = max(1.0, ox2 - ox)
+            world_h = max(1.0, oy2 - oy)
+            pw = int(math.ceil(world_w * raster_scale))
+            ph = int(math.ceil(world_h * raster_scale))
             surface: cairo.Surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
             rec_cr = cairo.Context(surface)
             rec_cr.scale(raster_scale, raster_scale)
@@ -1257,7 +1268,7 @@ class ShapeRenderCache:
         tex_entry = self._textures.get(shape.id)
         if tex_entry is not None and tex_entry[0] == visual_key:
             _k, tex, ox, oy, world_w, world_h, stored_scale, _b = tex_entry
-            out_of_band = effective_zoom > stored_scale * 1.45 or effective_zoom < stored_scale * 0.40
+            out_of_band = effective_zoom > stored_scale * 1.20 or effective_zoom < stored_scale * 0.40
             if not out_of_band:
                 self._touch(shape.id)
                 return (tex, ox, oy, world_w, world_h)
