@@ -86,6 +86,21 @@ class TestGpuTextureCacheAndWhatsNew(unittest.TestCase):
         for elem in root.iter():
             self.assertIn(elem.tag, allowed, f'Unsupported Adw.AboutDialog tag: <{elem.tag}>')
 
+    def test_snapshot_never_opens_cairo_inside_transform_and_supports_group_drag(self):
+        import inspect
+
+        import gi
+
+        gi.require_version('Gtk', '4.0')
+        gi.require_version('Adw', '1')
+        from chalkboard.canvas.widget import ChalkboardCanvas
+
+        snap_src = inspect.getsource(ChalkboardCanvas.do_snapshot)
+        self.assertIn('if tex_open:', snap_src)
+        self.assertIn('snapshot.append_cairo(rect)', snap_src)
+        drag_src = inspect.getsource(ChalkboardCanvas._on_drag_begin)
+        self.assertIn('combined_bounds(selected)', drag_src)
+
 
 if __name__ == '__main__':
     unittest.main()

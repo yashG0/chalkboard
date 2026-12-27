@@ -1226,13 +1226,29 @@ class ChalkboardCanvas(Gtk.Widget):
 
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
-        if hit is None and len(selected) == 1 and selected[0].type != ShapeType.FRAME:
+        if hit is None and not shift and len(selected) == 1 and selected[0].type != ShapeType.FRAME:
             s = selected[0]
             cx, cy = shape_center(s)
             lx, ly = rotate_point(wx, wy, cx, cy, -s.rotation)
             x1, y1, x2, y2 = s.normalized_bounds()
             if (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol):
                 hit = s
+        elif hit is None and not shift and len(selected) > 1:
+            # tldraw-style: dragging anywhere inside the multi-selection box moves all selected shapes
+            sel_bounds = combined_bounds(selected)
+            if sel_bounds is not None:
+                sx1, sy1, sx2, sy2 = sel_bounds
+                if (sx1 - tol) <= wx <= (sx2 + tol) and (sy1 - tol) <= wy <= (sy2 + tol):
+                    movable = [s for s in selected if not s.locked]
+                    if movable:
+                        self._interaction = 'move'
+                        self._move_started = False
+                        self._pending_alt_duplicate = alt
+                        self._alt_duplicated_ids.clear()
+                        self._move_origins = {s.id: (s.x, s.y) for s in movable}
+                        self._transform_before = {s.id: ShapeTransform.from_shape(s) for s in movable}
+                        self.set_cursor_from_name('move')
+                        return
         if hit is not None:
             group_ids = (
                 {s.id for s in self.document.shapes if s.group_id == hit.group_id}
@@ -1827,28 +1843,44 @@ class ChalkboardCanvas(Gtk.Widget):
             else:
                 normal.append(shape)
 
-        # 3. GPU-accelerated world transform + cached Gdk.MemoryTexture quads
+        # 3. GPU-accelerated Gdk.MemoryTexture quads in exact z-order.
+        # Cairo fallbacks (editing shape, frames, oversized shapes) always run in
+        # plain screen space with explicit scale/translate so GSK never misaligns them.
         if frames or highlighters or normal:
-            snapshot.save()
-            snapshot.scale(cam.zoom, cam.zoom)
             origin_pt = Graphene.Point()
             origin_pt.init(-cam.x, -cam.y)
-            snapshot.translate(origin_pt)
+            tex_open = False
+            fallback_cr = None
 
-            vx1, vy1, vx2, vy2 = visible
-            vw = max(1.0, vx2 - vx1)
-            vh = max(1.0, vy2 - vy1)
+            def _ensure_tex() -> None:
+                nonlocal tex_open, fallback_cr
+                if fallback_cr is not None:
+                    fallback_cr.restore()
+                    fallback_cr = None
+                if not tex_open:
+                    snapshot.save()
+                    snapshot.scale(cam.zoom, cam.zoom)
+                    snapshot.translate(origin_pt)
+                    tex_open = True
+
+            def _ensure_fallback():
+                nonlocal tex_open, fallback_cr
+                if tex_open:
+                    snapshot.restore()
+                    tex_open = False
+                if fallback_cr is None:
+                    fallback_cr = snapshot.append_cairo(rect)
+                    fallback_cr.save()
+                    fallback_cr.scale(cam.zoom, cam.zoom)
+                    fallback_cr.translate(-cam.x, -cam.y)
+                return fallback_cr
 
             def _emit_shapes(batch: list[Shape]) -> None:
-                fallback_cr = None
                 for shape in batch:
                     if editing_id and shape.id == editing_id:
-                        if fallback_cr is None:
-                            frect = Graphene.Rect()
-                            frect.init(vx1, vy1, vw, vh)
-                            fallback_cr = snapshot.append_cairo(frect)
+                        cr = _ensure_fallback()
                         draw_shape(
-                            fallback_cr,
+                            cr,
                             shape,
                             dark=dark,
                             assets=assets,
@@ -1866,18 +1898,14 @@ class ChalkboardCanvas(Gtk.Widget):
                         device_scale=device_scale,
                     )
                     if tex is not None:
-                        if fallback_cr is not None:
-                            fallback_cr = None
+                        _ensure_tex()
                         trect = Graphene.Rect()
                         trect.init(ox, oy, tw, th)
                         snapshot.append_texture(tex, trect)
                     else:
-                        if fallback_cr is None:
-                            frect = Graphene.Rect()
-                            frect.init(vx1, vy1, vw, vh)
-                            fallback_cr = snapshot.append_cairo(frect)
+                        cr = _ensure_fallback()
                         self._render_cache.draw_cached(
-                            fallback_cr,
+                            cr,
                             shape,
                             dark=dark,
                             assets=assets,
@@ -1889,7 +1917,10 @@ class ChalkboardCanvas(Gtk.Widget):
             _emit_shapes(frames)
             _emit_shapes(highlighters)
             _emit_shapes(normal)
-            snapshot.restore()
+            if fallback_cr is not None:
+                fallback_cr.restore()
+            if tex_open:
+                snapshot.restore()
 
         # 4. Crisp vector overlays (draft shape, selection handles, snap guides, eraser trail)
         if (
