@@ -2,6 +2,11 @@ name: Package Windows & macOS (Test Artifacts)
 
 on:
   workflow_dispatch:
+    inputs:
+      artifact_version:
+        description: 'Artifact version label (optional, e.g. 2.7.0-beta.2; defaults to APP_VERSION)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -68,8 +73,17 @@ jobs:
 
       - name: Build Windows installer (.exe) and portable archive (.zip)
         shell: pwsh
+        env:
+          ARTIFACT_VERSION: ${{ inputs.artifact_version }}
         run: |
-          $ver = & "dist-win\Chalkboard\bin\python.exe" -c "import sys; sys.path.insert(0, 'src'); from chalkboard.config import APP_VERSION; print(APP_VERSION)"
+          $override = if ($env:ARTIFACT_VERSION) { $env:ARTIFACT_VERSION.Trim() } else { '' }
+          $ver = if ($override) { $override } else {
+            (& "dist-win\Chalkboard\bin\python.exe" -c "import sys; sys.path.insert(0, 'src'); from chalkboard.config import APP_VERSION; print(APP_VERSION)").Trim()
+          }
+          if ($ver -notmatch '^[0-9A-Za-z._+-]+$') {
+            throw "Invalid artifact_version '$ver' (expected [0-9A-Za-z._+-]+)."
+          }
+          Write-Host "Building Windows artifacts for version: $ver"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $iscc "/DAppVersion=$ver" "packaging\windows\chalkboard.iss"
           Compress-Archive -Path "dist-win\Chalkboard\*" -DestinationPath "dist\Chalkboard-$ver-Windows-Portable-x64.zip" -Force
@@ -101,6 +115,8 @@ jobs:
           brew install gettext gtk4 libadwaita meson ninja pkg-config py3cairo pygobject3 pango dylibbundler
 
       - name: Build macOS .app and .dmg
+        env:
+          VERSION_OVERRIDE: ${{ inputs.artifact_version }}
         run: bash packaging/macos/build-macos.sh
 
       - name: Verify staged .app contents

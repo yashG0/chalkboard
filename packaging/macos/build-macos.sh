@@ -2,11 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds a self-contained Chalkboard.app and .dmg on macOS from Homebrew GTK4/Libadwaita/Python.
 # Optional signing: export CODESIGN_IDENTITY="Developer ID Application: <Your Name> (<TEAMID>)"
-# Usage: bash packaging/macos/build-macos.sh
+# Usage: [VERSION_OVERRIDE=2.7.0-beta.2] bash packaging/macos/build-macos.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="$(python3 -c "import sys; sys.path.insert(0, '$ROOT/src'); from chalkboard.config import APP_VERSION; print(APP_VERSION)")"
+DEFAULT_VERSION="$(python3 -c "import sys; sys.path.insert(0, '$ROOT/src'); from chalkboard.config import APP_VERSION; print(APP_VERSION)")"
+VERSION="${VERSION_OVERRIDE:-$DEFAULT_VERSION}"
+if [[ ! "$VERSION" =~ ^[0-9A-Za-z._+-]+$ ]]; then
+  echo "ERROR: Invalid version '$VERSION' (expected [0-9A-Za-z._+-]+)." >&2
+  exit 1
+fi
 BUILD="$ROOT/build-mac"
 APP="$ROOT/dist/Chalkboard.app"
 DMG="$ROOT/dist/Chalkboard-${VERSION}-macOS.dmg"

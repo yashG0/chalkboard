@@ -37,9 +37,21 @@ jobs:
             python3
 
       - name: Build .deb package
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           chmod +x packaging/deb/build-deb.sh
-          ./packaging/deb/build-deb.sh
+          TAG="${INPUT_TAG}"
+          if [[ -z "$TAG" && "$REF_TYPE" == "tag" && "$REF_NAME" == v* ]]; then
+            TAG="$REF_NAME"
+          fi
+          if [[ -n "$TAG" ]]; then
+            ./packaging/deb/build-deb.sh "${TAG#v}"
+          else
+            ./packaging/deb/build-deb.sh
+          fi
           dpkg-deb --info dist/chalkboard_*_all.deb
           dpkg-deb --contents dist/chalkboard_*_all.deb | head -n 40
 

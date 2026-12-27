@@ -3,6 +3,13 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VERSION="${1:-$(python3 -c "import re, pathlib; print(re.search(r\"version\s*:\s*'([^']+)'\", pathlib.Path('$REPO_ROOT/meson.build').read_text()).group(1))")}"
+if [[ ! "$VERSION" =~ ^[0-9A-Za-z._~+-]+$ ]]; then
+  echo "ERROR: Invalid version '$VERSION' (expected [0-9A-Za-z._~+-]+)." >&2
+  exit 1
+fi
+# Debian dpkg sorts '2.7.0-beta.1' > '2.7.0'; use '~' in control Version: so
+# pre-releases sort before the final release while keeping the filename clean.
+DEB_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)-(alpha|beta|rc)/\1~\2/')"
 PKG_NAME="chalkboard"
 BUILD_DIR="${REPO_ROOT}/.deb-build"
 PKG_ROOT="${BUILD_DIR}/${PKG_NAME}_${VERSION}_all"
@@ -27,7 +34,7 @@ cp "$REPO_ROOT/README.md" "$REPO_ROOT/RELEASE_NOTES.md" "$PKG_ROOT/usr/share/doc
 
 cat > "$PKG_ROOT/DEBIAN/control" <<EOF
 Package: ${PKG_NAME}
-Version: ${VERSION}
+Version: ${DEB_VERSION}
 Section: graphics
 Priority: optional
 Architecture: all
