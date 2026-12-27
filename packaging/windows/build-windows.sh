@@ -18,15 +18,15 @@ fi
 rm -rf "$OUT" "$BUILD"
 mkdir -p "$OUT/bin" "$OUT/lib" "$OUT/share/chalkboard" "$OUT/share/glib-2.0/schemas" "$OUT/licenses"
 
-meson setup "$BUILD" "$ROOT" --prefix="$PREFIX"
+meson setup "$BUILD" "$ROOT" --prefix="$OUT/staging"
 meson compile -C "$BUILD"
-DESTDIR="$OUT/staging" meson install -C "$BUILD"
+meson install -C "$BUILD"
 
-cp -r "$OUT/staging$PREFIX/share/chalkboard/." "$OUT/share/chalkboard/"
-cp -r "$OUT/staging$PREFIX/share/glib-2.0/schemas/." "$OUT/share/glib-2.0/schemas/"
-if [[ -d "$OUT/staging$PREFIX/share/icons" ]]; then
+cp -r "$OUT/staging/share/chalkboard/." "$OUT/share/chalkboard/"
+cp -r "$OUT/staging/share/glib-2.0/schemas/." "$OUT/share/glib-2.0/schemas/"
+if [[ -d "$OUT/staging/share/icons" ]]; then
   mkdir -p "$OUT/share/icons"
-  cp -r "$OUT/staging$PREFIX/share/icons/." "$OUT/share/icons/"
+  cp -r "$OUT/staging/share/icons/." "$OUT/share/icons/"
 fi
 rm -rf "$OUT/staging"
 
