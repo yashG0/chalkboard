@@ -18,6 +18,7 @@ from .canvas.fonts import ensure_bundled_fonts
 from .config import APP_ID, APP_NAME, APP_VERSION, RESOURCE_BASE_PATH
 from .hud.preferences_dialog import show_preferences_dialog
 from .io.json import load_preferences, save_preferences
+from .platform import primary_accel
 from .window import ChalkboardWindow
 
 _log = logging.getLogger(__name__)
@@ -36,10 +37,10 @@ class ChalkboardApplication(Adw.Application):
         self._pkgdatadir = pkgdatadir
         ensure_bundled_fonts(pkgdatadir)
         self._prefs = load_preferences()
-        self.create_action('quit', lambda *_: self.quit(), ['<control>q'])
+        self.create_action('quit', lambda *_: self.quit(), [primary_accel('q')])
         self.create_action('about', self.on_about_action)
-        self.create_action('shortcuts', self.on_shortcuts_action, ['<control>question'])
-        self.create_action('preferences', self.on_preferences_action, ['<control>comma'])
+        self.create_action('shortcuts', self.on_shortcuts_action, [primary_accel('question')])
+        self.create_action('preferences', self.on_preferences_action, [primary_accel('comma')])
 
         scheme_action = Gio.SimpleAction.new_stateful(
             'color-scheme',

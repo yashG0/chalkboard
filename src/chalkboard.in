@@ -30,9 +30,12 @@ pkgdatadir = '@pkgdatadir@'
 localedir = '@localedir@'
 
 sys.path.insert(1, pkgdatadir)
-signal.signal(signal.SIGINT, signal.SIG_DFL)
-locale.bindtextdomain('chalkboard', localedir)
-locale.textdomain('chalkboard')
+if hasattr(signal, 'SIGINT') and hasattr(signal, 'SIG_DFL'):
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+if hasattr(locale, 'bindtextdomain'):
+    locale.bindtextdomain('chalkboard', localedir)
+if hasattr(locale, 'textdomain'):
+    locale.textdomain('chalkboard')
 gettext.bindtextdomain('chalkboard', localedir)
 gettext.textdomain('chalkboard')
 

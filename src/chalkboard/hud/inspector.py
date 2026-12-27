@@ -4,6 +4,7 @@
 from gi.repository import Adw, GLib, Graphene, Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
+from ..platform import format_shortcut
 from ..core.style import (
     FALLBACK_ACCENT_RGBA,
     FILL_PALETTE,
@@ -262,10 +263,10 @@ class PropertiesInspector(Gtk.Box):
         layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         layer_box.add_css_class('linked')
         for icon, tip, mode in (
-            ('go-bottom-symbolic', 'Send to Back (Ctrl+Shift+[)', 'back'),
-            ('go-down-symbolic', 'Send Backward (Ctrl+[)', 'backward'),
-            ('go-up-symbolic', 'Bring Forward (Ctrl+])', 'forward'),
-            ('go-top-symbolic', 'Bring to Front (Ctrl+Shift+])', 'front'),
+            ('go-bottom-symbolic', f"Send to Back ({format_shortcut('[', shift=True)})", 'back'),
+            ('go-down-symbolic', f"Send Backward ({format_shortcut('[')})", 'backward'),
+            ('go-up-symbolic', f"Bring Forward ({format_shortcut(']')})", 'forward'),
+            ('go-top-symbolic', f"Bring to Front ({format_shortcut(']', shift=True)})", 'front'),
         ):
             btn = Gtk.Button.new_from_icon_name(icon)
             btn.set_tooltip_text(tip)

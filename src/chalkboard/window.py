@@ -46,6 +46,7 @@ from .io.json import (
 )
 from .io.png import export_png_bytes
 from .io.svg import export_svg_string
+from .platform import format_shortcut, primary_accel
 
 _log = logging.getLogger(__name__)
 AUTOSAVE_INTERVAL_SECONDS = 30
@@ -161,11 +162,13 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         app = self.get_application()
         if app is not None:
-            app.set_accels_for_action('win.new', ['<control>n'])
-            app.set_accels_for_action('win.open', ['<control>o'])
-            app.set_accels_for_action('win.save', ['<control>s'])
-            app.set_accels_for_action('win.save-as', ['<control><shift>s'])
-            app.set_accels_for_action('win.export', ['<control>e'])
+            app.set_accels_for_action('win.new', [primary_accel('n')])
+            app.set_accels_for_action('win.open', [primary_accel('o')])
+            app.set_accels_for_action('win.save', [primary_accel('s')])
+            app.set_accels_for_action('win.save-as', [primary_accel('s', shift=True)])
+            app.set_accels_for_action('win.export', [primary_accel('e')])
+        self.undo_button.set_tooltip_text(f"Undo ({format_shortcut('Z')})")
+        self.redo_button.set_tooltip_text(f"Redo ({format_shortcut('Z', shift=True)})")
 
     def _add_action(self, name: str, callback) -> None:
         action = Gio.SimpleAction.new(name, None)

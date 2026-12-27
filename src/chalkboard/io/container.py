@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from ..core.camera import Camera
 from ..core.document import Document
+from ..platform import user_data_dir
 from .json import (
     DocumentError,
     dumps_document,
@@ -119,10 +120,8 @@ def load_board(path: str | Path) -> tuple[Document, Camera, dict[str, bytes]]:
 
 
 def default_chalk_recovery_path() -> Path:
-    """Return the XDG data path used for ``.chalk`` crash recovery with assets."""
-    xdg_data = os.environ.get('XDG_DATA_HOME')
-    base = Path(xdg_data) if xdg_data else (Path.home() / '.local' / 'share')
-    return base / 'chalkboard' / f'recovery{CHALK_EXTENSION}'
+    """Return the per-user data path used for ``.chalk`` crash recovery with assets."""
+    return user_data_dir() / f'recovery{CHALK_EXTENSION}'
 
 
 def save_chalk_recovery(

@@ -14,6 +14,7 @@ from ..core.shape import Shape, ShapeType, new_id
 from ..core.style import Style
 
 from ..core.style import DEFAULT_PAGE_PRESET, VALID_PAGE_PRESETS
+from ..platform import user_config_dir, user_data_dir
 
 _log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
@@ -163,10 +164,8 @@ def load_document(path: str | Path) -> tuple[Document, Camera]:
 
 
 def default_recovery_path() -> Path:
-    """Return the XDG data path used for automatic crash recovery."""
-    xdg_data = os.environ.get('XDG_DATA_HOME')
-    base = Path(xdg_data) if xdg_data else (Path.home() / '.local' / 'share')
-    return base / 'chalkboard' / f'recovery{FILE_EXTENSION}'
+    """Return the per-user data path used for automatic crash recovery."""
+    return user_data_dir() / f'recovery{FILE_EXTENSION}'
 
 
 def save_recovery(
@@ -225,9 +224,7 @@ def default_preferences() -> dict[str, Any]:
 
 
 def default_preferences_path() -> Path:
-    xdg_config = os.environ.get('XDG_CONFIG_HOME')
-    base = Path(xdg_config) if xdg_config else (Path.home() / '.config')
-    return base / 'chalkboard' / 'preferences.json'
+    return user_config_dir() / 'preferences.json'
 
 
 def load_preferences(path: Path | None = None) -> dict[str, Any]:

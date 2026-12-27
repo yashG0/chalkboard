@@ -31,6 +31,7 @@ chalkboard_sources = [
   'chalkboard/app.py',
   'chalkboard/config.py',
   'chalkboard/main.py',
+  'chalkboard/platform.py',
   'chalkboard/window.py',
 ]
 

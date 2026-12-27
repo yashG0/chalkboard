@@ -15,8 +15,10 @@ subdir('src')
 subdir('po')
 subdir('tests')
 
+is_linux = host_machine.system() == 'linux'
+
 gnome.post_install(
      glib_compile_schemas: true,
-    gtk_update_icon_cache: true,
-  update_desktop_database: true,
+    gtk_update_icon_cache: is_linux,
+  update_desktop_database: is_linux,
 )

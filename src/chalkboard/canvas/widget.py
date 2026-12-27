@@ -65,6 +65,7 @@ from ..core.style import (
     normalize_font_family,
     normalize_text_align,
 )
+from ..platform import is_macos
 from .grid import draw_grid
 from .renderer import (
     ShapeRenderCache,
@@ -1637,7 +1638,8 @@ class ChalkboardCanvas(Gtk.Widget):
     def _on_scroll(self, controller: Gtk.EventControllerScroll, dx: float, dy: float) -> bool:
         self._cancel_camera_animation()
         state = controller.get_current_event_state()
-        if state & Gdk.ModifierType.CONTROL_MASK:
+        primary_mask = Gdk.ModifierType.META_MASK if is_macos() else Gdk.ModifierType.CONTROL_MASK
+        if state & primary_mask:
             factor = SCROLL_ZOOM_BASE ** (-dy)
             self.camera.zoom_at(self._pointer_x, self._pointer_y, factor)
         else:
@@ -1660,7 +1662,12 @@ class ChalkboardCanvas(Gtk.Widget):
         if keyval in (Gdk.KEY_Shift_L, Gdk.KEY_Shift_R):
             self._shift_pressed = True
             return False
-        if keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+        primary_keys = (
+            (Gdk.KEY_Meta_L, Gdk.KEY_Meta_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R)
+            if is_macos()
+            else (Gdk.KEY_Control_L, Gdk.KEY_Control_R)
+        )
+        if keyval in primary_keys:
             self._ctrl_pressed = True
             return False
 
@@ -1670,7 +1677,8 @@ class ChalkboardCanvas(Gtk.Widget):
                 self.set_cursor_from_name('grab')
             return True
 
-        ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        primary_mask = Gdk.ModifierType.META_MASK if is_macos() else Gdk.ModifierType.CONTROL_MASK
+        ctrl = bool(state & primary_mask)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
 
         if ctrl:

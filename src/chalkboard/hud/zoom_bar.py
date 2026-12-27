@@ -3,6 +3,8 @@
 
 from gi.repository import Gtk
 
+from ..platform import format_shortcut
+
 
 def _menu_row(label: str, accel: str) -> Gtk.Box:
     row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
@@ -30,7 +32,7 @@ class ZoomBar(Gtk.Box):
 
         self._out_btn = Gtk.Button.new_from_icon_name('zoom-out-symbolic')
         self._out_btn.add_css_class('chalkboard-dock-btn')
-        self._out_btn.set_tooltip_text('Zoom Out (Ctrl+-)')
+        self._out_btn.set_tooltip_text(f"Zoom Out ({format_shortcut('-')})")
         self._out_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Zoom Out'])
         self._out_btn.set_focus_on_click(False)
         self._out_btn.connect('clicked', lambda *_: self._canvas.zoom_out())
@@ -39,7 +41,7 @@ class ZoomBar(Gtk.Box):
         self._menu_btn.add_css_class('chalkboard-dock-btn')
         self._menu_btn.add_css_class('chalkboard-zoom-btn')
         self._menu_btn.add_css_class('numeric')
-        self._menu_btn.set_tooltip_text('Zoom & View Options (Ctrl+0 to reset)')
+        self._menu_btn.set_tooltip_text(f"Zoom & View Options ({format_shortcut('0')} to reset)")
         self._menu_btn.set_size_request(58, -1)
         self._menu_btn.set_direction(Gtk.ArrowType.UP)
         self._menu_btn.set_focus_on_click(False)
@@ -64,17 +66,17 @@ class ZoomBar(Gtk.Box):
             pop_box.append(btn)
             return btn
 
-        _add_item('Zoom In', 'Ctrl+=', self._canvas.zoom_in)
-        _add_item('Zoom Out', 'Ctrl+-', self._canvas.zoom_out)
-        _add_item('Reset to 100%', 'Ctrl+0', self._canvas.reset_view)
+        _add_item('Zoom In', format_shortcut('='), self._canvas.zoom_in)
+        _add_item('Zoom Out', format_shortcut('-'), self._canvas.zoom_out)
+        _add_item('Reset to 100%', format_shortcut('0'), self._canvas.reset_view)
 
         pop_sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         pop_sep.set_margin_top(4)
         pop_sep.set_margin_bottom(4)
         pop_box.append(pop_sep)
 
-        self._fit_btn = _add_item('Zoom to Fit', 'Ctrl+1', self._canvas.zoom_to_fit)
-        self._sel_btn = _add_item('Zoom to Selection', 'Ctrl+2', self._canvas.zoom_to_selection)
+        self._fit_btn = _add_item('Zoom to Fit', format_shortcut('1'), self._canvas.zoom_to_fit)
+        self._sel_btn = _add_item('Zoom to Selection', format_shortcut('2'), self._canvas.zoom_to_selection)
 
         popover.set_child(pop_box)
         self._menu_btn.set_popover(popover)
@@ -82,7 +84,7 @@ class ZoomBar(Gtk.Box):
 
         self._in_btn = Gtk.Button.new_from_icon_name('zoom-in-symbolic')
         self._in_btn.add_css_class('chalkboard-dock-btn')
-        self._in_btn.set_tooltip_text('Zoom In (Ctrl+=)')
+        self._in_btn.set_tooltip_text(f"Zoom In ({format_shortcut('=')})")
         self._in_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Zoom In'])
         self._in_btn.set_focus_on_click(False)
         self._in_btn.connect('clicked', lambda *_: self._canvas.zoom_in())
