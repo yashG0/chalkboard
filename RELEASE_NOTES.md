@@ -1,5 +1,16 @@
 # Chalkboard Release Notes
 
+## v2.6.1 — Autosave Hotfix & Spatial Index Fix (2026-12-27)
+
+Hotfix release fixing broken autosave / crash recovery introduced in `v2.6.0`.
+
+### Fixes
+- **Autosave & Crash Recovery Restored:** `ChalkboardWindow._on_autosave()` previously called nonexistent `Document.from_dict(self.canvas.document.to_dict())`, raising `AttributeError` and preventing any recovery file from being written. Snapshots now use `copy.deepcopy(self.canvas.document)` on the main thread, with file writes remaining on the `"chalkboard-autosave"` worker thread.
+- **`SpatialGrid` Signature Completeness:** Included `stroke_width`, `start_arrow`, and `end_arrow` in `SpatialGrid._shape_signature()` so bounding-box changes trigger re-indexing accurately.
+- **Benchmark Correction:** Corrected the `v2.6.0` `10,000`-shape culling note — the earlier `0.032 ms` / `141×` figure timed only `query_indices()`, not `ensure_indexed() + query`. On `10,000` shapes, warm `ensure_indexed() + query` is `1.273 ms` vs. `4.582 ms` linear (**`3.6×` faster**), while cold index build + query is `14.248 ms` and query-only is `0.032 ms`.
+
+---
+
 ## v2.6.0 — Memory Efficiency, Background Autosave & Spatial Indexing (2026-12-27)
 
 Performance, stability, and UX polish release tuned for all Linux devices (including low-RAM laptops, Raspberry Pi, and HiDPI displays).
@@ -9,7 +20,7 @@ Performance, stability, and UX polish release tuned for all Linux devices (inclu
 - **64 MB Byte-Budgeted LRU Cache:** True LRU eviction capped by real byte footprint instead of raw shape count (`4,096`), protecting 4 GB / 8 GB devices and `2×`/`3×` HiDPI setups.
 - **Per-Frame Zoom Rebuild Budget:** Sudden zoom jumps (`1.0×` → `2.0×`) keep displaying smoothly scaled GPU textures while upgrading at most `20` shapes per frame (`8.07 ms` vs. `397 ms` burst hitch on 500 shapes).
 - **Background Autosave & Crash Recovery:** Offloaded `.chalk` ZIP / JSON writes and `fsync` to a serialized daemon worker thread with a generation guard so cleared/saved boards can never be resurrected.
-- **Uniform-Grid Spatial Index (`SpatialGrid`):** Pure-Python `256 px` spatial grid drops viewport culling on `10,000` shapes from `4.54 ms` → **`0.032 ms`** (**141× faster**), plus tighter padding around boxed text textures.
+- **Uniform-Grid Spatial Index (`SpatialGrid`):** Pure-Python `256 px` spatial grid speeds up warm `10,000`-shape culling (`ensure_indexed() + query`) from `4.582 ms` → **`1.273 ms`** (**`3.6×` faster**; `0.032 ms` query-only, `14.248 ms` cold build + query), plus tighter padding around boxed text textures.
 
 ### Bug Fixes & UX
 - Fixed `Adw.AboutDialog` What's New parsing error by replacing unsupported `<b>` tags with `<em>` and `<code>`.

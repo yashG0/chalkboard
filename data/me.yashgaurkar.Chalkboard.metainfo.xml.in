@@ -47,6 +47,16 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.1" date="2026-12-27">
+      <description translate="no">
+        <p>Hotfix release restoring autosave and crash recovery.</p>
+        <ul>
+          <li>Fixed autosave AttributeError by snapshotting documents with copy.deepcopy() on the main thread</li>
+          <li>Included stroke_width, start_arrow, and end_arrow in SpatialGrid change detection</li>
+          <li>Corrected the 10,000-shape culling benchmark figure to include ensure_indexed() overhead</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.0" date="2026-12-27">
       <description translate="no">
         <p>Performance, memory efficiency, and UX polish release tuned for all Linux devices.</p>
@@ -54,7 +64,7 @@
           <li>Cut shape-cache RAM in half by releasing duplicate Cairo surfaces after GPU texture upload</li>
           <li>Added a 64 MB byte-budgeted LRU texture cache and per-frame zoom rebuild budget</li>
           <li>Offloaded autosave and crash-recovery writes onto a background worker thread</li>
-          <li>Added a uniform-grid spatial index for 141x faster culling on 10,000-shape boards</li>
+          <li>Added a uniform-grid spatial index (~3.6x faster warm culling with ensure_indexed() on 10,000-shape boards; 0.032 ms query-only)</li>
           <li>Fixed About dialog What's New markup, text-edit ghost box alignment, and multi-selection box dragging</li>
         </ul>
       </description>

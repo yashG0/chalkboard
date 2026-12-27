@@ -35,7 +35,18 @@ class SpatialGrid:
         return (
             len(shapes),
             tuple(
-                (s.id, s.x, s.y, s.width, s.height, s.rotation, s.curve_offset)
+                (
+                    s.id,
+                    s.x,
+                    s.y,
+                    s.width,
+                    s.height,
+                    s.rotation,
+                    s.curve_offset,
+                    s.style.stroke_width,
+                    s.start_arrow,
+                    s.end_arrow,
+                )
                 for s in shapes
             ),
         )

@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import copy
 import logging
 from pathlib import Path
 import threading
@@ -242,7 +243,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         if not self._dirty:
             return True
         # Snapshot immutable data on the GTK main thread; write & fsync off-thread
-        doc_snap = Document.from_dict(self.canvas.document.to_dict())
+        doc_snap = copy.deepcopy(self.canvas.document)
         cam = self.canvas.camera
         cam_snap = Camera(
             x=cam.x,

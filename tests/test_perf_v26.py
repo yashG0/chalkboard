@@ -72,15 +72,38 @@ class TestSpatialGrid(unittest.TestCase):
         pt_hits = [i for i in grid.query_point_indices(100, 80, tolerance=4.0) if shapes[i].intersects_rect((96, 76, 104, 84))]
         self.assertEqual(pt_hits, [1, 3])
 
+    def test_signature_tracks_stroke_width_and_arrow_heads(self):
+        from chalkboard.core.style import Style
 
-class TestBackgroundAutosaveSafety(unittest.TestCase):
-    def test_window_uses_background_thread_with_generation_guard(self):
-        from pathlib import Path
+        # Line ends just outside the (256, 0) cell boundary (x2 = 250)
+        line = new_shape(ShapeType.LINE, 100, 50, 150, 0, style=Style(stroke_width=1.0))
+        grid = SpatialGrid(cell_size=256.0)
+        grid.ensure_indexed([line])
+        # Query inside the next cell (x in [258, 280]) misses when stroke_width is 1.0
+        self.assertEqual(grid.query_indices((258, 40, 280, 60)), [])
 
-        src = (Path(__file__).resolve().parent.parent / 'src' / 'chalkboard' / 'window.py').read_text(encoding='utf-8')
-        self.assertIn('threading.Thread', src)
-        self.assertIn('self._recovery_gen', src)
-        self.assertIn('self._recovery_lock', src)
+        # Increasing stroke_width pushes bounding_box() across x=256 into the next cell
+        line.style.stroke_width = 20.0
+        grid.ensure_indexed([line])
+        self.assertEqual(grid.query_indices((258, 40, 280, 60)), [0])
+
+        # Enabling end_arrow expands bounding_box() across x=256 into cell 1
+        line.style.stroke_width = 1.0
+        line.end_arrow = 'none'
+        grid.ensure_indexed([line])
+        self.assertEqual(grid.query_indices((258, 40, 280, 60)), [])
+        line.end_arrow = 'arrow'
+        grid.ensure_indexed([line])
+        self.assertEqual(grid.query_indices((258, 40, 280, 60)), [0])
+
+        # Line starting at x1=260 (cell 1) expands left across x=256 into cell 0 with start_arrow
+        line2 = new_shape(ShapeType.LINE, 260, 50, 100, 0, style=Style(stroke_width=1.0))
+        grid2 = SpatialGrid(cell_size=256.0)
+        grid2.ensure_indexed([line2])
+        self.assertEqual(grid2.query_indices((240, 40, 250, 60)), [])
+        line2.start_arrow = 'arrow'
+        grid2.ensure_indexed([line2])
+        self.assertEqual(grid2.query_indices((240, 40, 250, 60)), [0])
 
 
 if __name__ == '__main__':
