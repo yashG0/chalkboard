@@ -257,7 +257,7 @@ class Document:
         *,
         inverses: list[Change] | None = None,
     ) -> None:
-        from .geometry import anchor_point_toward, shape_center
+        from .geometry import anchor_point_toward, compute_connector_endpoints
 
         for shape in self.shapes:
             if shape.type not in (ShapeType.ARROW, ShapeType.LINE):
@@ -269,23 +269,23 @@ class Document:
             changed = False
             clear_start = bool(shape.start_binding and start_target is None)
             clear_end = bool(shape.end_binding and end_target is None)
-
-            if start_target is not None and (
+            needs_update = (
                 moved_ids is None
-                or shape.start_binding in moved_ids
-                or (shape.end_binding is not None and shape.end_binding in moved_ids)
-            ):
-                ref = shape_center(end_target) if end_target is not None else (end_x, end_y)
-                start_x, start_y = anchor_point_toward(start_target, ref[0], ref[1])
-                changed = True
-
-            if end_target is not None and (
-                moved_ids is None
-                or shape.end_binding in moved_ids
                 or (shape.start_binding is not None and shape.start_binding in moved_ids)
-            ):
-                ref = shape_center(start_target) if start_target is not None else (start_x, start_y)
-                end_x, end_y = anchor_point_toward(end_target, ref[0], ref[1])
+                or (shape.end_binding is not None and shape.end_binding in moved_ids)
+            )
+
+            if needs_update and start_target is not None and end_target is not None:
+                (start_x, start_y), (end_x, end_y) = compute_connector_endpoints(
+                    start_target,
+                    end_target,
+                )
+                changed = True
+            elif needs_update and start_target is not None:
+                start_x, start_y = anchor_point_toward(start_target, end_x, end_y)
+                changed = True
+            elif needs_update and end_target is not None:
+                end_x, end_y = anchor_point_toward(end_target, start_x, start_y)
                 changed = True
 
             if changed or clear_start or clear_end:

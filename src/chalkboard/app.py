@@ -236,6 +236,17 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
+            release_notes_version='2.5.0',
+            release_notes=(
+                '<p>Major feel, typography, diagramming, and GPU rendering upgrade.</p>'
+                '<ul>'
+                '<li>GPU-accelerated canvas compositing using cached GTK4 textures with VSync frame-clock animations</li>'
+                '<li>Bundled tldraw-style <b>Draw</b> font (Shantell Sans Informal) as the new default font</li>'
+                '<li>New <b>Database (Cylinder)</b> shape with shortcut <b>B</b>, sketchy mode, SVG/PNG export, and cap-aware arrow anchoring</li>'
+                '<li>Smarter tldraw-style arrows: straight horizontal/vertical midline routing and minimal endpoint/bend selection handles</li>'
+                '<li>Smooth Style Inspector dragging with identical collapsed and expanded widths</li>'
+                '</ul>'
+            ),
             translator_credits=_('translator-credits'),
             developers=['Yash Gaurkar'],
             copyright='© 2026 Yash Gaurkar',

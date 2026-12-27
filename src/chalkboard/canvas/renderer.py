@@ -620,10 +620,12 @@ def draw_shape(
                 cr.stroke()
                 from_end = (x1, y1)
                 from_start = (x2, y2)
-            if shape.end_arrow == 'arrow':
-                _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
-            if shape.start_arrow == 'arrow':
-                _draw_arrowhead(cr, x1, y1, from_start[0], from_start[1], shape.style.stroke_width)
+            seg_len = math.hypot(x2 - x1, y2 - y1)
+            if seg_len >= 10.0:
+                if shape.end_arrow == 'arrow':
+                    _draw_arrowhead(cr, x2, y2, from_end[0], from_end[1], shape.style.stroke_width)
+                if shape.start_arrow == 'arrow':
+                    _draw_arrowhead(cr, x1, y1, from_start[0], from_start[1], shape.style.stroke_width)
             cr.restore()
         if shape.text and not skip_text:
             _draw_arrow_label(cr, shape, stroke_rgba, dark=dark, opacity=opacity)
@@ -907,6 +909,33 @@ def draw_selection_overlay(
 
     if len(selected_shapes) == 1:
         shape = selected_shapes[0]
+        # tldraw-style minimal endpoint + bend handles for arrows and lines
+        if shape.type in (ShapeType.ARROW, ShapeType.LINE):
+            if shape.locked:
+                return
+            sx_pt, sy_pt = shape.x, shape.y
+            ex_pt, ey_pt = shape.x + shape.width, shape.y + shape.height
+            ep_r = half * 1.15
+            for px, py, bound in (
+                (sx_pt, sy_pt, bool(shape.start_binding)),
+                (ex_pt, ey_pt, bool(shape.end_binding)),
+            ):
+                cr.arc(px, py, ep_r, 0.0, 2.0 * math.pi)
+                cr.set_source_rgba(*(sel_color if bound else handle_fill))
+                cr.fill_preserve()
+                cr.set_source_rgba(*(handle_fill if bound else sel_color))
+                cr.set_line_width(line_w * 1.2)
+                cr.stroke()
+            if shape.type == ShapeType.ARROW and shape.id != editing_shape_id and not shape.text:
+                bx, by = bend_handle_position(shape)
+                cr.arc(bx, by, half * 1.2, 0.0, 2.0 * math.pi)
+                cr.set_source_rgba(*handle_fill)
+                cr.fill_preserve()
+                cr.set_source_rgba(*sel_color)
+                cr.set_line_width(line_w * 1.2)
+                cr.stroke()
+            return
+
         bounds = shape.normalized_bounds()
         x1, y1, x2, y2 = bounds
         mx = (x1 + x2) / 2.0
@@ -1010,6 +1039,8 @@ class ShapeRenderCache:
         # id -> (key, surface, origin_x, origin_y, raster_scale)
         # raster_scale == 0.0 denotes a vector RecordingSurface in world coordinates.
         self._entries: dict[str, tuple[tuple, cairo.Surface, float, float, float]] = {}
+        # id -> (id(surface), Gdk.MemoryTexture) for GPU-accelerated Gtk.Snapshot compositing
+        self._textures: dict[str, tuple[int, object]] = {}
 
     @staticmethod
     def _key(shape: Shape, dark: bool) -> tuple:
@@ -1044,9 +1075,8 @@ class ShapeRenderCache:
             shape.asset_id,
         )
 
-    def draw_cached(
+    def get_entry(
         self,
-        cr: cairo.Context,
         shape: Shape,
         *,
         dark: bool = False,
@@ -1054,7 +1084,8 @@ class ShapeRenderCache:
         corner_radius: float = 8.0,
         zoom: float = 1.0,
         device_scale: float = 1.0,
-    ) -> None:
+    ) -> tuple[tuple, cairo.Surface, float, float, float]:
+        """Return (or build) the cached surface entry for ``shape``."""
         effective_zoom = max(zoom * device_scale, 0.05)
         visual_key = (*self._key(shape, dark), corner_radius)
         entry = self._entries.get(shape.id)
@@ -1095,6 +1126,7 @@ class ShapeRenderCache:
                 rec_cr.scale(raster_scale, raster_scale)
                 rec_cr.translate(-ox, -oy)
                 draw_shape(rec_cr, shape, dark=dark, assets=assets, corner_radius=corner_radius)
+                surface.flush()
                 stored_scale = raster_scale
             else:
                 extents = cairo.Rectangle(ox, oy, world_w, world_h)
@@ -1104,11 +1136,85 @@ class ShapeRenderCache:
                 stored_scale = 0.0
 
             if shape.id not in self._entries and len(self._entries) >= self._max_entries:
-                self._entries.pop(next(iter(self._entries)), None)
+                evicted_id = next(iter(self._entries))
+                self._entries.pop(evicted_id, None)
+                self._textures.pop(evicted_id, None)
             entry = (visual_key, surface, ox, oy, stored_scale)
             self._entries[shape.id] = entry
+            self._textures.pop(shape.id, None)
+        return entry
 
+    def get_texture_entry(
+        self,
+        shape: Shape,
+        *,
+        dark: bool = False,
+        assets: dict[str, bytes] | None = None,
+        corner_radius: float = 8.0,
+        zoom: float = 1.0,
+        device_scale: float = 1.0,
+    ) -> tuple[object | None, float, float, float, float]:
+        """Return ``(Gdk.MemoryTexture | None, ox, oy, world_w, world_h)`` for GPU upload."""
+        entry = self.get_entry(
+            shape,
+            dark=dark,
+            assets=assets,
+            corner_radius=corner_radius,
+            zoom=zoom,
+            device_scale=device_scale,
+        )
         _k, surface, ox, oy, stored_scale = entry
+        if stored_scale <= 0.0 or not isinstance(surface, cairo.ImageSurface):
+            return (None, ox, oy, 0.0, 0.0)
+        w_px = surface.get_width()
+        h_px = surface.get_height()
+        inv_scale = 1.0 / stored_scale
+        world_w = w_px * inv_scale
+        world_h = h_px * inv_scale
+        cached_tex = self._textures.get(shape.id)
+        if cached_tex is not None and cached_tex[0] == id(surface):
+            return (cached_tex[1], ox, oy, world_w, world_h)
+        try:
+            import sys
+
+            import gi
+
+            gi.require_version('Gdk', '4.0')
+            from gi.repository import Gdk, GLib
+
+            fmt = (
+                Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED
+                if sys.byteorder == 'little'
+                else Gdk.MemoryFormat.A8R8G8B8_PREMULTIPLIED
+            )
+            surface.flush()
+            data = bytes(surface.get_data())
+            gbytes = GLib.Bytes.new(data)
+            texture = Gdk.MemoryTexture.new(w_px, h_px, fmt, gbytes, surface.get_stride())
+            self._textures[shape.id] = (id(surface), texture)
+            return (texture, ox, oy, world_w, world_h)
+        except Exception:
+            return (None, ox, oy, world_w, world_h)
+
+    def draw_cached(
+        self,
+        cr: cairo.Context,
+        shape: Shape,
+        *,
+        dark: bool = False,
+        assets: dict[str, bytes] | None = None,
+        corner_radius: float = 8.0,
+        zoom: float = 1.0,
+        device_scale: float = 1.0,
+    ) -> None:
+        _k, surface, ox, oy, stored_scale = self.get_entry(
+            shape,
+            dark=dark,
+            assets=assets,
+            corner_radius=corner_radius,
+            zoom=zoom,
+            device_scale=device_scale,
+        )
         if stored_scale > 0.0:
             cr.save()
             cr.translate(ox, oy)
@@ -1125,9 +1231,11 @@ class ShapeRenderCache:
         stale = [sid for sid in self._entries if sid not in live_ids]
         for sid in stale:
             del self._entries[sid]
+            self._textures.pop(sid, None)
 
     def clear(self) -> None:
         self._entries.clear()
+        self._textures.clear()
 
 
 def draw_eraser_trail(

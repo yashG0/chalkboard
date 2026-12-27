@@ -47,6 +47,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.5.0" date="2026-12-27">
+      <description translate="no">
+        <p>Major upgrade adding GPU-accelerated texture compositing, the bundled Draw default font, a Database cylinder shape, and tldraw-style arrows.</p>
+        <ul>
+          <li>GPU-accelerated GTK4 texture caching with single-pass culling, zoom hysteresis, and VSync frame-clock animations</li>
+          <li>Replaced Serif with bundled Shantell Sans Informal handwritten Draw font and made it the default</li>
+          <li>Added Database (Cylinder) shape with shortcut B, sketchy rendering, SVG/PNG export, and cap-aware arrow anchoring</li>
+          <li>Upgraded arrow routing to connect straight across overlapping sides with minimal endpoint and bend selection handles</li>
+          <li>Fixed Style Inspector drag oscillation and locked collapsed/expanded widths</li>
+          <li>Added a native What's New page in the About dialog</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.4.0" date="2026-12-27">
       <description translate="no">
         <p>Stability and refinement release fixing shape shifting on click and bound-arrow self-snapping.</p>

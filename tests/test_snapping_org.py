@@ -144,9 +144,16 @@ class TestFramesNotesGroupsAndLocks(unittest.TestCase):
         self.assertAlmostEqual(doc.get_shape(r1.id).y, 0.0)
         self.assertAlmostEqual(doc.get_shape(r2.id).y, 0.0)
         updated_arrow = doc.get_shape(arrow.id)
-        expected_start = anchor_point_toward(doc.get_shape(r1.id), *shape_center(doc.get_shape(r2.id)))
+        from chalkboard.core.geometry import compute_connector_endpoints
+
+        expected_start, expected_end = compute_connector_endpoints(
+            doc.get_shape(r1.id),
+            doc.get_shape(r2.id),
+        )
         self.assertAlmostEqual(updated_arrow.x, expected_start[0], places=4)
         self.assertAlmostEqual(updated_arrow.y, expected_start[1], places=4)
+        self.assertAlmostEqual(updated_arrow.x + updated_arrow.width, expected_end[0], places=4)
+        self.assertAlmostEqual(updated_arrow.y + updated_arrow.height, expected_end[1], places=4)
 
 
 if __name__ == '__main__':

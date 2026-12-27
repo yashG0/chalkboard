@@ -61,7 +61,11 @@ class TestArrowsBindingsAndLayers(unittest.TestCase):
 
         b.move(50, 40)
         doc.update_bindings({'b'})
-        expected_end_moved = anchor_point_toward(b, *shape_center(a))
+        from chalkboard.core.geometry import compute_connector_endpoints
+
+        expected_start_moved, expected_end_moved = compute_connector_endpoints(a, b)
+        self.assertAlmostEqual(arrow.x, expected_start_moved[0], places=6)
+        self.assertAlmostEqual(arrow.y, expected_start_moved[1], places=6)
         self.assertAlmostEqual(arrow.x + arrow.width, expected_end_moved[0], places=6)
         self.assertAlmostEqual(arrow.y + arrow.height, expected_end_moved[1], places=6)
 

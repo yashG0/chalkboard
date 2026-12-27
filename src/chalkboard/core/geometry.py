@@ -245,3 +245,66 @@ def anchor_point_toward(
     bx = cx + dx * t
     by = cy + dy * t
     return rotate_point(bx, by, cx, cy, target.rotation)
+
+
+def compute_connector_endpoints(
+    start_shape: Shape,
+    end_shape: Shape,
+    gap: float = 4.0,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Compute clean tldraw-style border endpoints between two bound shapes.
+
+    When two unrotated shapes sit cleanly side-by-side (overlapping Y spans) or
+    stacked (overlapping X spans), connect straight across the overlap midline
+    instead of slanting awkwardly between mismatched centers.
+    """
+    if start_shape.rotation == 0.0 and end_shape.rotation == 0.0:
+        ax1, ay1, ax2, ay2 = start_shape.normalized_bounds()
+        bx1, by1, bx2, by2 = end_shape.normalized_bounds()
+        ov_y1, ov_y2 = max(ay1, by1), min(ay2, by2)
+        ov_x1, ov_x2 = max(ax1, bx1), min(ax2, bx2)
+
+        # Side-by-side horizontal overlap -> straight horizontal connector
+        if ov_y2 - ov_y1 >= 4.0 and (ax2 <= bx1 or bx2 <= ax1):
+            mid_y = (ov_y1 + ov_y2) / 2.0
+            if ax2 <= bx1:
+                aim_s = (bx1, mid_y)
+                aim_e = (ax2, mid_y)
+            else:
+                aim_s = (bx2, mid_y)
+                aim_e = (ax1, mid_y)
+            # Only use straight midline when it hits inside both shapes' Y spans
+            if (ay1 <= mid_y <= ay2) and (by1 <= mid_y <= by2):
+                s_pt = anchor_point_toward(start_shape, aim_s[0], aim_s[1], gap=gap)
+                e_pt = anchor_point_toward(end_shape, aim_e[0], aim_e[1], gap=gap)
+                # Snap exact axis-aligned Y for crisp horizontal lines on box/cylinder shapes
+                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                    s_pt = ((ax2 + gap) if ax2 <= bx1 else (ax1 - gap), mid_y)
+                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                    e_pt = ((bx1 - gap) if ax2 <= bx1 else (bx2 + gap), mid_y)
+                return (s_pt, e_pt)
+
+        # Stacked vertical overlap -> straight vertical connector
+        if ov_x2 - ov_x1 >= 4.0 and (ay2 <= by1 or by2 <= ay1):
+            mid_x = (ov_x1 + ov_x2) / 2.0
+            if ay2 <= by1:
+                aim_s = (mid_x, by1)
+                aim_e = (mid_x, ay2)
+            else:
+                aim_s = (mid_x, by2)
+                aim_e = (mid_x, ay1)
+            if (ax1 <= mid_x <= ax2) and (bx1 <= mid_x <= bx2):
+                s_pt = anchor_point_toward(start_shape, aim_s[0], aim_s[1], gap=gap)
+                e_pt = anchor_point_toward(end_shape, aim_e[0], aim_e[1], gap=gap)
+                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                    s_pt = (mid_x, (ay2 + gap) if ay2 <= by1 else (ay1 - gap))
+                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                    e_pt = (mid_x, (by1 - gap) if ay2 <= by1 else (by2 + gap))
+                return (s_pt, e_pt)
+
+    sc = shape_center(start_shape)
+    ec = shape_center(end_shape)
+    return (
+        anchor_point_toward(start_shape, ec[0], ec[1], gap=gap),
+        anchor_point_toward(end_shape, sc[0], sc[1], gap=gap),
+    )

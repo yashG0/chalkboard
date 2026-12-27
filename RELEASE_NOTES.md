@@ -1,5 +1,19 @@
 # Chalkboard Release Notes
 
+## v2.5.0 — GPU Rendering, Draw Font, Database Shape & tldraw Arrows (2026-12-27)
+
+Major quality, performance, and diagramming upgrade.
+
+### Highlights
+- **GPU-Accelerated Canvas Path:** Cached per-shape `Gdk.MemoryTexture` uploads composited directly onto GTK4's GPU scene graph (`Gtk.Snapshot.append_texture`), single-pass culling/layer bucketing, zoom hysteresis (`0.40×`–`1.45×`), and **VSync frame-clock animations** (`add_tick_callback`) with refresh-rate-independent autoscroll.
+- **Bundled `Draw` Default Font:** Replaced `Serif` with the SIL OFL **Shantell Sans Informal** handwritten font bundled offline (`data/fonts/`) and made **`Draw`** the default (`Draw | Sans | Mono`). Legacy `'serif'` documents map cleanly to `'draw'`.
+- **Database (Cylinder) Shape (`B`):** New cylinder shape with clean + hand-drawn sketchy rendering, top-cap divider arc, body-centered inline text, cap-aware arrow anchoring, toolbar icon, and PNG/SVG export.
+- **tldraw-Style Arrow Behavior:** Bound shapes sitting side-by-side or stacked now route straight across their overlap midline instead of slanting between mismatched centers; selected arrows/lines show minimal endpoint circles (filled when bound) and a bend handle instead of a 9-handle box; tiny floating arrowheads are hidden below `10 px`.
+- **Style Inspector Polish:** Fixed drag stutter/oscillation by mapping pointer coordinates into the stationary overlay, and locked collapsed/expanded width (`242 px`).
+- **What's New Page:** Added native release notes inside the Libadwaita About dialog.
+
+---
+
 ## v2.4.0 — Click Stability & Interaction Polish (2026-12-27)
 
 Bug-fix and refinement release eliminating accidental shape shifts when clicking objects.

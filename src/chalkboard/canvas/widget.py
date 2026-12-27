@@ -48,7 +48,7 @@ from ..core.interaction import (
     fit_camera_to_shapes,
     is_drag_past_threshold,
 )
-from ..core.geometry import combined_bounds
+from ..core.geometry import combined_bounds, compute_connector_endpoints
 from ..core.shape import Shape, ShapeType, new_id, new_shape
 from ..core.snapping import (
     compute_alignment_transforms,
@@ -64,11 +64,16 @@ from ..core.style import (
     normalize_font_family,
     normalize_text_align,
 )
+from .grid import draw_grid
 from .renderer import (
     ShapeRenderCache,
+    draw_binding_preview,
+    draw_eraser_trail,
+    draw_selection_overlay,
+    draw_shape,
+    draw_snap_guides,
     measure_shape_text_height,
     measure_text_shape_size,
-    render_scene,
 )
 from .tools import Tool
 
@@ -1312,19 +1317,31 @@ class ChalkboardCanvas(Gtk.Widget):
                 if target is not None:
                     self._draft_shape.end_binding = target.id
                     self._binding_preview_id = target.id
-                    tx, ty = anchor_point_toward(target, sx, sy)
-                    if self._draft_shape.start_binding:
-                        start_shape = self.document.get_shape(self._draft_shape.start_binding)
-                        if start_shape is not None:
-                            nsx, nsy = anchor_point_toward(start_shape, *shape_center(target))
-                            self._draft_shape.x = nsx
-                            self._draft_shape.y = nsy
-                            sx, sy = nsx, nsy
+                    start_shape = (
+                        self.document.get_shape(self._draft_shape.start_binding)
+                        if self._draft_shape.start_binding
+                        else None
+                    )
+                    if start_shape is not None:
+                        (nsx, nsy), (tx, ty) = compute_connector_endpoints(start_shape, target)
+                        self._draft_shape.x = nsx
+                        self._draft_shape.y = nsy
+                        sx, sy = nsx, nsy
+                    else:
+                        tx, ty = anchor_point_toward(target, sx, sy)
                     self._draft_shape.width = tx - sx
                     self._draft_shape.height = ty - sy
                 else:
                     self._draft_shape.end_binding = None
                     self._binding_preview_id = None
+                    if self._draft_shape.start_binding:
+                        start_shape = self.document.get_shape(self._draft_shape.start_binding)
+                        if start_shape is not None:
+                            nsx, nsy = anchor_point_toward(start_shape, wx, wy)
+                            self._draft_shape.x = nsx
+                            self._draft_shape.y = nsy
+                            sx, sy = nsx, nsy
+                            dw, dh = wx - sx, wy - sy
                     if shift:
                         dw, dh = constrain_angle_delta(dw, dh)
                     self._draft_shape.width = dw
@@ -1759,33 +1776,150 @@ class ChalkboardCanvas(Gtk.Widget):
         if width <= 0 or height <= 0:
             return
 
-        rect = Graphene.Rect()
-        rect.init(0.0, 0.0, float(width), float(height))
-        cr = snapshot.append_cairo(rect)
+        w_f = float(width)
+        h_f = float(height)
+        dark = self._style_manager.get_dark()
         accent = self._style_manager.get_accent_color_rgba()
         accent_rgba = (accent.red, accent.green, accent.blue, accent.alpha) if accent is not None else None
-        render_scene(
-            cr,
-            self.camera,
-            self.document.shapes,
-            float(width),
-            float(height),
-            dark=self._style_manager.get_dark(),
-            draft_shape=self._draft_shape,
-            selected_ids=self.selected_ids,
-            marquee_rect=self._marquee_rect,
-            render_cache=self._render_cache,
-            binding_preview_id=self._binding_preview_id,
-            eraser_trail=self._eraser_trail or None,
-            snap_guides=self._snap_guides or None,
-            assets=self.assets or None,
-            editing_shape_id=self.editing_shape_id,
-            live_edit_text=self._live_edit_text,
-            accent_rgba=accent_rgba,
+        device_scale = float(max(1, self.get_scale_factor()))
+        cam = self.camera
+        editing_id = self.editing_shape_id
+        assets = self.assets or None
+        cr_rad = self.corner_radius
+
+        rect = Graphene.Rect()
+        rect.init(0.0, 0.0, w_f, h_f)
+
+        # 1. Background / adaptive grid / optional page frame
+        bg_cr = snapshot.append_cairo(rect)
+        draw_grid(
+            bg_cr,
+            cam,
+            w_f,
+            h_f,
+            dark=dark,
             background_style=self.background_style,
             show_origin_axes=self.show_origin_axes,
-            corner_radius=self.corner_radius,
             page_mode=self.page_mode,
             page_preset=self.page_preset,
-            device_scale=float(max(1, self.get_scale_factor())),
         )
+
+        # 2. Single-pass culling, layer bucketing, binding preview & selection lookup
+        visible = cam.visible_world_rect(w_f, h_f)
+        frames: list[Shape] = []
+        highlighters: list[Shape] = []
+        normal: list[Shape] = []
+        binding_preview_shape: Shape | None = None
+        selected_shapes: list[Shape] = []
+        sel_ids = self.selected_ids or None
+        bp_id = self._binding_preview_id
+        for shape in self.document.shapes:
+            if bp_id and shape.id == bp_id:
+                binding_preview_shape = shape
+            if sel_ids and shape.id in sel_ids:
+                selected_shapes.append(shape)
+            if not shape.intersects_rect(visible):
+                continue
+            if shape.type == ShapeType.FRAME:
+                frames.append(shape)
+            elif shape.is_highlighter:
+                highlighters.append(shape)
+            else:
+                normal.append(shape)
+
+        # 3. GPU-accelerated world transform + cached Gdk.MemoryTexture quads
+        if frames or highlighters or normal:
+            snapshot.save()
+            snapshot.scale(cam.zoom, cam.zoom)
+            origin_pt = Graphene.Point()
+            origin_pt.init(-cam.x, -cam.y)
+            snapshot.translate(origin_pt)
+
+            vx1, vy1, vx2, vy2 = visible
+            vw = max(1.0, vx2 - vx1)
+            vh = max(1.0, vy2 - vy1)
+
+            def _emit_shapes(batch: list[Shape]) -> None:
+                fallback_cr = None
+                for shape in batch:
+                    if editing_id and shape.id == editing_id:
+                        if fallback_cr is None:
+                            frect = Graphene.Rect()
+                            frect.init(vx1, vy1, vw, vh)
+                            fallback_cr = snapshot.append_cairo(frect)
+                        draw_shape(
+                            fallback_cr,
+                            shape,
+                            dark=dark,
+                            assets=assets,
+                            skip_text=True,
+                            label_cutout_text=self._live_edit_text if self._live_edit_text is not None else '',
+                            corner_radius=cr_rad,
+                        )
+                        continue
+                    tex, ox, oy, tw, th = self._render_cache.get_texture_entry(
+                        shape,
+                        dark=dark,
+                        assets=assets,
+                        corner_radius=cr_rad,
+                        zoom=cam.zoom,
+                        device_scale=device_scale,
+                    )
+                    if tex is not None:
+                        if fallback_cr is not None:
+                            fallback_cr = None
+                        trect = Graphene.Rect()
+                        trect.init(ox, oy, tw, th)
+                        snapshot.append_texture(tex, trect)
+                    else:
+                        if fallback_cr is None:
+                            frect = Graphene.Rect()
+                            frect.init(vx1, vy1, vw, vh)
+                            fallback_cr = snapshot.append_cairo(frect)
+                        self._render_cache.draw_cached(
+                            fallback_cr,
+                            shape,
+                            dark=dark,
+                            assets=assets,
+                            corner_radius=cr_rad,
+                            zoom=cam.zoom,
+                            device_scale=device_scale,
+                        )
+
+            _emit_shapes(frames)
+            _emit_shapes(highlighters)
+            _emit_shapes(normal)
+            snapshot.restore()
+
+        # 4. Crisp vector overlays (draft shape, selection handles, snap guides, eraser trail)
+        if (
+            binding_preview_shape is not None
+            or self._draft_shape is not None
+            or self._snap_guides
+            or self._eraser_trail
+            or selected_shapes
+            or self._marquee_rect is not None
+        ):
+            ov_cr = snapshot.append_cairo(rect)
+            ov_cr.save()
+            ov_cr.scale(cam.zoom, cam.zoom)
+            ov_cr.translate(-cam.x, -cam.y)
+            if binding_preview_shape is not None:
+                draw_binding_preview(ov_cr, cam, binding_preview_shape, accent_rgba=accent_rgba)
+            if self._draft_shape is not None:
+                draw_shape(ov_cr, self._draft_shape, dark=dark, alpha_multiplier=0.75, corner_radius=cr_rad)
+            if self._snap_guides:
+                draw_snap_guides(ov_cr, cam, self._snap_guides)
+            if self._eraser_trail:
+                draw_eraser_trail(ov_cr, cam, self._eraser_trail)
+            if selected_shapes or self._marquee_rect is not None:
+                draw_selection_overlay(
+                    ov_cr,
+                    cam,
+                    selected_shapes,
+                    marquee_rect=self._marquee_rect,
+                    dark=dark,
+                    accent_rgba=accent_rgba,
+                    editing_shape_id=editing_id,
+                )
+            ov_cr.restore()
