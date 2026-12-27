@@ -185,6 +185,17 @@ class ChalkboardApplication(Adw.Application):
                     background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
                     min-height: 1px;
                 }
+                .chalkboard-inspector-swatch {
+                    min-width: 28px;
+                    min-height: 28px;
+                    padding: 0;
+                    border-radius: 7px;
+                }
+                .chalkboard-inspector .linked button {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    min-width: 0;
+                }
                 .chalkboard-inspector .linked button:checked {
                     background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
                     color: var(--accent-color);

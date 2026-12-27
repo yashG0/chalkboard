@@ -38,6 +38,52 @@ class TestInspectorPositionClamping(unittest.TestCase):
         self.assertEqual(y, 14)
         self.assertEqual(clamp_inspector_position(80, 90, 218, 300, 0, 0), (80, 90))
 
+    def test_inspector_width_identical_collapsed_and_expanded(self):
+        import gi
+
+        gi.require_version('Gtk', '4.0')
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw, Gdk, Gtk
+
+        from chalkboard.canvas.widget import ChalkboardCanvas
+        from chalkboard.hud.inspector import PropertiesInspector
+
+        Adw.init()
+        display = Gdk.Display.get_default()
+        if display is not None:
+            css = Gtk.CssProvider()
+            css.load_from_data(
+                b'.chalkboard-inspector { padding: 0; }'
+                b'.chalkboard-inspector-header { padding: 6px 8px 6px 10px; min-height: 36px; }'
+                b'.chalkboard-inspector-swatch { min-width: 28px; min-height: 28px; padding: 0; }'
+                b'.chalkboard-inspector .linked button { padding-left: 6px; padding-right: 6px; min-width: 0; }'
+            )
+            Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        ins = PropertiesInspector(ChalkboardCanvas())
+        ins.sync_from_selection(force_open=True)
+        expanded_w = ins.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        ins.set_collapsed(True)
+        collapsed_w = ins.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        ins.set_collapsed(False)
+        for widgets in ins._sections.values():
+            for w in widgets:
+                w.set_visible(True)
+        all_w = ins.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        self.assertEqual(collapsed_w, expanded_w)
+        self.assertEqual(all_w, expanded_w)
+
+    def test_inspector_drag_uses_parent_coordinates(self):
+        import inspect
+
+        from chalkboard.hud.inspector import PropertiesInspector
+
+        src = inspect.getsource(PropertiesInspector._on_header_drag_update)
+        self.assertIn('_pointer_in_parent', src)
+        self.assertIn('get_point', src)
+        helper_src = inspect.getsource(PropertiesInspector._pointer_in_parent)
+        self.assertIn('compute_point', helper_src)
+
 
 class TestPageFrameMode(unittest.TestCase):
     def test_page_mode_defaults_off_and_persists(self):

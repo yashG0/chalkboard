@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Floating context-aware properties inspector panel for styling and layers."""
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, GLib, Graphene, Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
 from ..core.style import (
@@ -24,6 +24,7 @@ from ..core.style import (
 STROKE_PRESETS = STROKE_PALETTE
 FILL_PRESETS = FILL_PALETTE
 _RING_COLOR = FALLBACK_ACCENT_RGBA
+INSPECTOR_WIDTH = 228
 
 
 class PropertiesInspector(Gtk.Box):
@@ -46,6 +47,8 @@ class PropertiesInspector(Gtk.Box):
         self._pos_x: float = 14.0
         self._pos_y: float = 14.0
         self._drag_origin: tuple[float, float] = (14.0, 14.0)
+        self._drag_pointer_start: tuple[float, float] | None = None
+        self._dragging_header: bool = False
         self._bottom_reserve: float = 74.0
         self._collapsed: bool = False
 
@@ -56,7 +59,7 @@ class PropertiesInspector(Gtk.Box):
         self.set_margin_start(14)
         self.set_margin_top(14)
         self.set_margin_bottom(74)
-        self.set_size_request(218, -1)
+        self.set_size_request(INSPECTOR_WIDTH, -1)
 
         # Lightweight draggable header bar with collapse/expand toggle
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -87,8 +90,9 @@ class PropertiesInspector(Gtk.Box):
         drag = Gtk.GestureDrag.new()
         drag.set_button(1)
         drag.connect('drag-begin', self._on_header_drag_begin, header)
-        drag.connect('drag-update', self._on_header_drag_update)
-        drag.connect('drag-end', lambda *_: header.set_cursor_from_name('grab'))
+        drag.connect('drag-update', self._on_header_drag_update, header)
+        drag.connect('drag-end', self._on_header_drag_end, header)
+        drag.connect('cancel', self._on_header_drag_end, header)
         header.add_controller(drag)
 
         # Consume stray clicks on the inspector panel so canvas underneath never reacts
@@ -118,6 +122,7 @@ class PropertiesInspector(Gtk.Box):
         # Stroke color row
         stroke_lbl = _section_label('Stroke')
         stroke_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        stroke_box.set_homogeneous(True)
         for color, name in STROKE_PRESETS:
             btn, area = self._color_button(color, name, is_fill=False)
             self._stroke_swatches.append((color, area))
@@ -129,6 +134,7 @@ class PropertiesInspector(Gtk.Box):
         # Fill color row
         fill_lbl = _section_label('Fill')
         fill_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        fill_box.set_homogeneous(True)
         for color, name in FILL_PRESETS:
             btn, area = self._color_button(color, name, is_fill=True)
             self._fill_swatches.append((color, area))
@@ -336,24 +342,82 @@ class PropertiesInspector(Gtk.Box):
             self._collapse_btn.set_tooltip_text('Collapse Inspector')
             self._collapse_btn.update_property([Gtk.AccessibleProperty.LABEL], ['Collapse Inspector'])
         self.reclamp_to_viewport()
+        GLib.idle_add(self._idle_reclamp)
+
+    def _idle_reclamp(self) -> bool:
+        self.reclamp_to_viewport()
+        return False
 
     def toggle_collapsed(self) -> None:
         self.set_collapsed(not self._collapsed)
 
-    def _on_header_drag_begin(self, _gesture, _sx: float, _sy: float, header: Gtk.Box) -> None:
-        self._drag_origin = (self._pos_x, self._pos_y)
-        header.set_cursor_from_name('grabbing')
+    def _pointer_in_parent(self, widget: Gtk.Widget, lx: float, ly: float) -> tuple[float, float] | None:
+        parent = self.get_parent()
+        if parent is None:
+            return None
+        pt = Graphene.Point()
+        pt.init(lx, ly)
+        ok, mapped = widget.compute_point(parent, pt)
+        if not ok:
+            return None
+        return (float(mapped.x), float(mapped.y))
 
-    def _on_header_drag_update(self, _gesture, offset_x: float, offset_y: float) -> None:
-        new_x = self._drag_origin[0] + offset_x
-        new_y = self._drag_origin[1] + offset_y
-        self._apply_position(new_x, new_y)
+    def _is_point_in_collapse_btn(self, header: Gtk.Box, sx: float, sy: float) -> bool:
+        pt = Graphene.Point()
+        pt.init(sx, sy)
+        ok, mapped = header.compute_point(self._collapse_btn, pt)
+        if not ok:
+            return False
+        w = self._collapse_btn.get_width()
+        h = self._collapse_btn.get_height()
+        return 0.0 <= mapped.x <= w and 0.0 <= mapped.y <= h
+
+    def _on_header_drag_begin(self, _gesture, sx: float, sy: float, header: Gtk.Box) -> None:
+        if self._is_point_in_collapse_btn(header, sx, sy):
+            self._dragging_header = False
+            self._drag_pointer_start = None
+            return
+        self._drag_origin = (self._pos_x, self._pos_y)
+        self._drag_pointer_start = self._pointer_in_parent(header, sx, sy)
+        self._dragging_header = self._drag_pointer_start is not None
+        if self._dragging_header:
+            header.set_cursor_from_name('grabbing')
+
+    def _on_header_drag_update(
+        self,
+        gesture: Gtk.GestureDrag,
+        _offset_x: float,
+        _offset_y: float,
+        header: Gtk.Box,
+    ) -> None:
+        if not self._dragging_header or self._drag_pointer_start is None:
+            return
+        ok, lx, ly = gesture.get_point(gesture.get_current_sequence())
+        if not ok:
+            return
+        cur = self._pointer_in_parent(header, lx, ly)
+        if cur is None:
+            return
+        dx = cur[0] - self._drag_pointer_start[0]
+        dy = cur[1] - self._drag_pointer_start[1]
+        self._apply_position(self._drag_origin[0] + dx, self._drag_origin[1] + dy)
+
+    def _on_header_drag_end(self, _gesture, *_args) -> None:
+        header = _args[-1] if _args else None
+        self._dragging_header = False
+        self._drag_pointer_start = None
+        if header is not None:
+            header.set_cursor_from_name('grab')
 
     def _apply_position(self, x: float, y: float) -> None:
         vw = float(self._canvas.get_width())
         vh = float(self._canvas.get_height())
-        pw = float(self.get_width() or 218)
-        ph = float(self.get_height() or (40 if self._collapsed else 240))
+        _min_w, nat_w, _, _ = self.measure(Gtk.Orientation.HORIZONTAL, -1)
+        pw = float(max(INSPECTOR_WIDTH, nat_w, self.get_width()))
+        _min_h, nat_h, _, _ = self.measure(Gtk.Orientation.VERTICAL, int(pw))
+        ph = float(max(self.get_height(), nat_h))
+        if self._collapsed:
+            ph = float(max(nat_h, 40))
         cx, cy = clamp_inspector_position(
             x,
             y,
@@ -374,12 +438,16 @@ class PropertiesInspector(Gtk.Box):
 
     def _color_button(self, color: str, name: str, *, is_fill: bool) -> tuple[Gtk.Button, Gtk.DrawingArea]:
         btn = Gtk.Button()
+        btn.add_css_class('chalkboard-inspector-swatch')
         btn.set_tooltip_text(name)
         btn.update_property([Gtk.AccessibleProperty.LABEL], [f'{"Fill" if is_fill else "Stroke"}: {name}'])
+        btn.set_hexpand(True)
         btn.set_size_request(26, 26)
         swatch = Gtk.DrawingArea()
         swatch.set_content_width(18)
         swatch.set_content_height(18)
+        swatch.set_halign(Gtk.Align.CENTER)
+        swatch.set_valign(Gtk.Align.CENTER)
         swatch.set_draw_func(self._make_swatch_draw_func(color, is_fill=is_fill))
         btn.set_child(swatch)
         btn.connect('clicked', self._on_color_clicked, color, is_fill)
