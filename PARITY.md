@@ -5,8 +5,8 @@
 > - A feature is `Pass` **only** if it was actually run on that OS.
 > - Automated CI results do **not** count for manual hardware/desktop-integration checks.
 > - `v2.7.0` must not be released while any core feature is `Fail` or `Untested`.
-> - Baseline commit: `43e6d25` (`v2.6.1` + Phase 1, Phase 2, Phase 3 & Windows DirectWrite font fix).
-> - Latest CI run verified: [`52115160726`](https://github.com/yashG0/chalkboard/actions/runs/52115160726) (`43e6d25`): **Linux (Ubuntu) Pass**, **Windows (MSYS2 UCRT64) Pass**, **macOS (Homebrew) Pass**.
+> - Baseline commit: `9c8e60c` (`v2.6.1` + Phase 1–3, Windows DirectWrite font fix, and `Ctrl+Q`/`Cmd+Q` unsaved-changes prompt).
+> - Latest CI run verified: [`52116698503`](https://github.com/yashG0/chalkboard/actions/runs/52116698503) (`9c8e60c`): **Linux (Ubuntu) Pass**, **Windows (MSYS2 UCRT64) Pass**, **macOS (Homebrew) Pass**.
 > - **Reminder:** Automated CI covers unit/render/export/install checks only. Manual hardware and desktop-integration rows stay `Untested` until verified via [`docs/MANUAL_CHECKLIST_V27.md`](docs/MANUAL_CHECKLIST_V27.md) on real machines.
 
 ## Feature Parity (from `README.md`)
@@ -33,7 +33,7 @@
 | **System clipboard (Copy PNG / Selection PNG / SVG, Paste image/text)** | Untested | Untested | Untested | Requires manual copy/paste check to external apps on each OS. |
 | **Atomic saves** | Pass | Pass | Pass | `tests/test_persistence.py`, `tests/test_reliability_v21.py` passed via CI run `52115160726` on all 3 OSes. |
 | **30-second autosave & recovery file creation (`.chalk` & JSON)** | Pass | Pass | Pass | `tests/test_autosave_v261.py` (real `ChalkboardWindow._on_autosave()` with isolated `XDG_DATA_HOME`/`APPDATA`) passed on all 3 OSes via CI run `52115160726`. |
-| **Real kill-and-reopen Recover dialog** | Untested | Untested | Untested | Requires manual `pkill -9` / force-quit + reopen + click Recover check on all 3 OSes (including released Linux Flatpak). |
+| **Real kill-and-reopen Recover dialog** | Pass | Untested | Untested | Verified manually by author on Linux Flatpak (`9c8e60c`). Windows & macOS force-quit + Recover checks still pending. |
 | **PNG (`1×`/`2×`/`3×`) & SVG export (with transparent background)** | Pass | Pass | Pass | `tests/test_export.py`, `tests/test_text_options.py`, `tests/test_cylinder_shape.py`, `tests/test_cross_os_v27.py` passed via CI run `52115160726` on all 3 OSes. |
 | **Offline use (zero network required)** | Pass | Untested | Untested | App and bundled font work offline on Linux; Windows/macOS standalone clean-machine bundles not yet verified. |
 
