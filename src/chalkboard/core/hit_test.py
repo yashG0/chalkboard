@@ -178,6 +178,28 @@ def hit_test_bend_handle(
     return math.hypot(wx - bx, wy - by) <= radius_px / max(zoom, 1e-6)
 
 
+def hit_test_line_endpoint(
+    shape: Shape,
+    wx: float,
+    wy: float,
+    zoom: float,
+    radius_px: float = 10.0,
+) -> str | None:
+    """Return ``'start'`` or ``'end'`` if ``(wx, wy)`` hits an arrow/line endpoint handle."""
+    if shape.type not in (ShapeType.ARROW, ShapeType.LINE) or shape.locked:
+        return None
+    radius = radius_px / max(zoom, 1e-6)
+    sx, sy = shape.x, shape.y
+    ex, ey = shape.x + shape.width, shape.y + shape.height
+    ds = math.hypot(wx - sx, wy - sy)
+    de = math.hypot(wx - ex, wy - ey)
+    if ds <= radius and ds <= de:
+        return 'start'
+    if de <= radius:
+        return 'end'
+    return None
+
+
 def hit_test_handle(
     bounds: tuple[float, float, float, float],
     wx: float,

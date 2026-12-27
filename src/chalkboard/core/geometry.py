@@ -247,17 +247,132 @@ def anchor_point_toward(
     return rotate_point(bx, by, cx, cy, target.rotation)
 
 
+def normalized_anchor_for_point(
+    target: Shape,
+    wx: float,
+    wy: float,
+    *,
+    snap_center_radius: float = 0.14,
+    snap_axis_radius: float = 0.06,
+) -> tuple[float, float] | None:
+    """Return a tldraw-style normalized anchor ``(nx, ny)`` in ``[0, 1]``.
+
+    Returns ``None`` when ``(wx, wy)`` lands near the shape center so centered
+    arrows keep clean auto-routed midlines (and parallel lanes when doubled).
+    Off-center points stay pinned right where the user aimed.
+    """
+    cx, cy = shape_center(target)
+    lx, ly = rotate_point(wx, wy, cx, cy, -target.rotation)
+    x1, y1, x2, y2 = target.normalized_bounds()
+    w = max(x2 - x1, 1e-6)
+    h = max(y2 - y1, 1e-6)
+    nx = max(0.0, min(1.0, (lx - x1) / w))
+    ny = max(0.0, min(1.0, (ly - y1) / h))
+    if abs(nx - 0.5) <= snap_center_radius and abs(ny - 0.5) <= snap_center_radius:
+        return None
+    if abs(nx - 0.5) <= snap_axis_radius:
+        nx = 0.5
+    if abs(ny - 0.5) <= snap_axis_radius:
+        ny = 0.5
+    return (round(nx, 4), round(ny, 4))
+
+
+def _anchor_world_point(target: Shape, anchor: tuple[float, float]) -> tuple[float, float]:
+    x1, y1, x2, y2 = target.normalized_bounds()
+    lx = x1 + max(0.0, min(1.0, anchor[0])) * (x2 - x1)
+    ly = y1 + max(0.0, min(1.0, anchor[1])) * (y2 - y1)
+    cx, cy = shape_center(target)
+    return rotate_point(lx, ly, cx, cy, target.rotation)
+
+
+def resolve_anchor_point(
+    target: Shape,
+    anchor: tuple[float, float] | None,
+    aim_x: float,
+    aim_y: float,
+    gap: float = 4.0,
+) -> tuple[float, float]:
+    """Resolve a shape border point for either auto-center or precise anchor mode."""
+    if anchor is None:
+        return anchor_point_toward(target, aim_x, aim_y, gap=gap)
+    px, py = _anchor_world_point(target, anchor)
+    # For axis-aligned boxes/cylinders, project precisely to the facing edge + gap
+    if target.rotation == 0.0 and target.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+        x1, y1, x2, y2 = target.normalized_bounds()
+        if aim_y < y1:
+            return (px, y1 - gap)
+        if aim_y > y2:
+            return (px, y2 + gap)
+        if aim_x < x1:
+            return (x1 - gap, py)
+        if aim_x > x2:
+            return (x2 + gap, py)
+    return anchor_point_toward(target, aim_x, aim_y, gap=gap) if math.hypot(aim_x - px, aim_y - py) > 1e-6 else (px, py)
+
+
 def compute_connector_endpoints(
     start_shape: Shape,
     end_shape: Shape,
     gap: float = 4.0,
+    lane_offset: float = 0.0,
+    start_anchor: tuple[float, float] | None = None,
+    end_anchor: tuple[float, float] | None = None,
 ) -> tuple[tuple[float, float], tuple[float, float]]:
     """Compute clean tldraw-style border endpoints between two bound shapes.
 
-    When two unrotated shapes sit cleanly side-by-side (overlapping Y spans) or
-    stacked (overlapping X spans), connect straight across the overlap midline
-    instead of slanting awkwardly between mismatched centers.
+    - When both ``start_anchor`` and ``end_anchor`` are ``None`` (auto-center),
+      unrotated side-by-side or stacked shapes route straight across their
+      overlap midline, separated by ``lane_offset`` when multiple auto-centered
+      connectors share the pair.
+    - When either anchor is precise (normalized ``(nx, ny)`` in ``[0, 1]``),
+      the arrow stays pinned exactly where the user attached it on the shape
+      (tldraw ``isPrecise`` behavior) without teleporting to center.
     """
+    if start_anchor is not None or end_anchor is not None:
+        sc = shape_center(start_shape)
+        ec = shape_center(end_shape)
+        s_ref = _anchor_world_point(start_shape, start_anchor) if start_anchor is not None else sc
+        e_ref = _anchor_world_point(end_shape, end_anchor) if end_anchor is not None else ec
+
+        if (
+            start_shape.rotation == 0.0
+            and end_shape.rotation == 0.0
+            and start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER)
+            and end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER)
+        ):
+            ax1, ay1, ax2, ay2 = start_shape.normalized_bounds()
+            bx1, by1, bx2, by2 = end_shape.normalized_bounds()
+            # Stacked vertically: honor precise X on each end (or align to the precise one!)
+            if ay2 <= by1 or by2 <= ay1:
+                if start_anchor is not None and end_anchor is not None:
+                    sx, ex = s_ref[0], e_ref[0]
+                elif start_anchor is not None:
+                    sx = s_ref[0]
+                    ex = sx if bx1 <= sx <= bx2 else max(bx1 + 8.0, min(bx2 - 8.0, sx))
+                else:
+                    ex = e_ref[0]
+                    sx = ex if ax1 <= ex <= ax2 else max(ax1 + 8.0, min(ax2 - 8.0, ex))
+                sy = (ay2 + gap) if ay2 <= by1 else (ay1 - gap)
+                ey = (by1 - gap) if ay2 <= by1 else (by2 + gap)
+                return ((sx, sy), (ex, ey))
+            # Side-by-side horizontally: honor precise Y on each end
+            if ax2 <= bx1 or bx2 <= ax1:
+                if start_anchor is not None and end_anchor is not None:
+                    sy, ey = s_ref[1], e_ref[1]
+                elif start_anchor is not None:
+                    sy = s_ref[1]
+                    ey = sy if by1 <= sy <= by2 else max(by1 + 8.0, min(by2 - 8.0, sy))
+                else:
+                    ey = e_ref[1]
+                    sy = ey if ay1 <= ey <= ay2 else max(ay1 + 8.0, min(ay2 - 8.0, ey))
+                sx = (ax2 + gap) if ax2 <= bx1 else (ax1 - gap)
+                ex = (bx1 - gap) if ax2 <= bx1 else (bx2 + gap)
+                return ((sx, sy), (ex, ey))
+
+        s_pt = resolve_anchor_point(start_shape, start_anchor, e_ref[0], e_ref[1], gap=gap)
+        e_pt = resolve_anchor_point(end_shape, end_anchor, s_ref[0], s_ref[1], gap=gap)
+        return (s_pt, e_pt)
+
     if start_shape.rotation == 0.0 and end_shape.rotation == 0.0:
         ax1, ay1, ax2, ay2 = start_shape.normalized_bounds()
         bx1, by1, bx2, by2 = end_shape.normalized_bounds()
@@ -266,7 +381,9 @@ def compute_connector_endpoints(
 
         # Side-by-side horizontal overlap -> straight horizontal connector
         if ov_y2 - ov_y1 >= 4.0 and (ax2 <= bx1 or bx2 <= ax1):
-            mid_y = (ov_y1 + ov_y2) / 2.0
+            margin = min(8.0, (ov_y2 - ov_y1) / 2.0)
+            mid_y = (ov_y1 + ov_y2) / 2.0 + lane_offset
+            mid_y = max(ov_y1 + margin, min(ov_y2 - margin, mid_y))
             if ax2 <= bx1:
                 aim_s = (bx1, mid_y)
                 aim_e = (ax2, mid_y)
@@ -286,7 +403,9 @@ def compute_connector_endpoints(
 
         # Stacked vertical overlap -> straight vertical connector
         if ov_x2 - ov_x1 >= 4.0 and (ay2 <= by1 or by2 <= ay1):
-            mid_x = (ov_x1 + ov_x2) / 2.0
+            margin = min(8.0, (ov_x2 - ov_x1) / 2.0)
+            mid_x = (ov_x1 + ov_x2) / 2.0 + lane_offset
+            mid_x = max(ov_x1 + margin, min(ov_x2 - margin, mid_x))
             if ay2 <= by1:
                 aim_s = (mid_x, by1)
                 aim_e = (mid_x, ay2)
@@ -304,7 +423,16 @@ def compute_connector_endpoints(
 
     sc = shape_center(start_shape)
     ec = shape_center(end_shape)
-    return (
-        anchor_point_toward(start_shape, ec[0], ec[1], gap=gap),
-        anchor_point_toward(end_shape, sc[0], sc[1], gap=gap),
-    )
+    s_pt = anchor_point_toward(start_shape, ec[0], ec[1], gap=gap)
+    e_pt = anchor_point_toward(end_shape, sc[0], sc[1], gap=gap)
+    if lane_offset != 0.0:
+        # Shift both border endpoints along the canonical world normal so A->B and B->A
+        # stay strictly parallel and separated onto opposite sides.
+        c1, c2 = (sc, ec) if start_shape.id < end_shape.id else (ec, sc)
+        dx, dy = c2[0] - c1[0], c2[1] - c1[1]
+        length = math.hypot(dx, dy)
+        if length > 1e-6:
+            nx, ny = -dy / length, dx / length
+            s_pt = (s_pt[0] + nx * lane_offset, s_pt[1] + ny * lane_offset)
+            e_pt = (e_pt[0] + nx * lane_offset, e_pt[1] + ny * lane_offset)
+    return (s_pt, e_pt)

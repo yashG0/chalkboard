@@ -10,10 +10,9 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gtk
 
 from ..core.camera import Camera
 from ..core.changes import CreateShape, DeleteShape
-from ..core.document import Document
+from ..core.document import Document, connector_lane_offsets
 from ..core.freehand import simplify_points_with_pressures
 from ..core.geometry import (
-    anchor_point_toward,
     apply_resize_to_bounds,
     arrow_midpoint,
     normalize_rect,
@@ -37,6 +36,7 @@ from ..core.hit_test import (
     ROTATE_HANDLE,
     hit_test_bend_handle,
     hit_test_handle,
+    hit_test_line_endpoint,
     hit_test_shapes,
     shapes_in_marquee,
 )
@@ -48,7 +48,12 @@ from ..core.interaction import (
     fit_camera_to_shapes,
     is_drag_past_threshold,
 )
-from ..core.geometry import combined_bounds, compute_connector_endpoints
+from ..core.geometry import (
+    combined_bounds,
+    compute_connector_endpoints,
+    normalized_anchor_for_point,
+    resolve_anchor_point,
+)
 from ..core.shape import Shape, ShapeType, new_id, new_shape
 from ..core.snapping import (
     compute_alignment_transforms,
@@ -194,6 +199,10 @@ class ChalkboardCanvas(Gtk.Widget):
         self._rotate_initial_rotation = 0.0
         self._bend_shape_id: str | None = None
         self._bend_initial_offset = 0.0
+        self._endpoint_shape_id: str | None = None
+        self._endpoint_which: str | None = None
+        self._endpoint_before: dict[str, dict] = {}
+        self._endpoint_affected_targets: set[str] = set()
         self._binding_preview_id: str | None = None
         self._snap_guides: list = []
         self.editing_shape_id: str | None = None
@@ -453,6 +462,17 @@ class ChalkboardCanvas(Gtk.Widget):
                 shape.curve_offset = self._bend_initial_offset
             self._bend_shape_id = None
             self._bend_started = False
+        elif interaction == 'endpoint' and self._endpoint_shape_id:
+            for sid, fields in self._endpoint_before.items():
+                shape = self.document.get_shape(sid)
+                if shape is not None:
+                    for key, val in fields.items():
+                        setattr(shape, key, val)
+            self._endpoint_shape_id = None
+            self._endpoint_which = None
+            self._endpoint_before.clear()
+            self._endpoint_affected_targets.clear()
+            self._binding_preview_id = None
         elif interaction == 'marquee':
             self._marquee_rect = None
             self.selected_ids = set(self._marquee_base_selection)
@@ -1035,6 +1055,20 @@ class ChalkboardCanvas(Gtk.Widget):
         selected = self._selected_shapes()
         if len(selected) == 1:
             shape = selected[0]
+            if shape.type in (ShapeType.ARROW, ShapeType.LINE) and not shape.locked:
+                ep = hit_test_line_endpoint(
+                    shape,
+                    wx,
+                    wy,
+                    self.camera.zoom,
+                    radius_px=HANDLE_HIT_RADIUS_PX + 2.0,
+                )
+                if ep is not None:
+                    self.set_cursor_from_name('grab')
+                    return
+                if shape.type == ShapeType.ARROW and hit_test_bend_handle(shape, wx, wy, self.camera.zoom):
+                    self.set_cursor_from_name('grab')
+                    return
             handle = hit_test_handle(
                 shape.normalized_bounds(),
                 wx,
@@ -1148,6 +1182,9 @@ class ChalkboardCanvas(Gtk.Widget):
             return
 
         if self.active_tool.is_shape_tool:
+            if self.selected_ids:
+                self.selected_ids.clear()
+                self._notify_selection_changed()
             self._interaction = 'draw'
             self._start_autoscroll()
             stype = self.active_tool.to_shape_type()
@@ -1166,8 +1203,9 @@ class ChalkboardCanvas(Gtk.Widget):
                 target = self._find_bindable_shape(wx, wy)
                 if target is not None:
                     extra['start_binding'] = target.id
+                    extra['start_anchor'] = normalized_anchor_for_point(target, wx, wy)
                     self._binding_preview_id = target.id
-                    wx, wy = anchor_point_toward(target, wx, wy)
+                    wx, wy = resolve_anchor_point(target, extra['start_anchor'], wx, wy)
                     self._drag_start_world = (wx, wy)
                 else:
                     self._binding_preview_id = None
@@ -1189,6 +1227,37 @@ class ChalkboardCanvas(Gtk.Widget):
         selected = self._selected_shapes()
         if len(selected) == 1:
             shape = selected[0]
+            if shape.type in (ShapeType.ARROW, ShapeType.LINE) and not shape.locked:
+                ep = hit_test_line_endpoint(
+                    shape,
+                    wx,
+                    wy,
+                    self.camera.zoom,
+                    radius_px=HANDLE_HIT_RADIUS_PX + 2.0,
+                )
+                if ep is not None:
+                    self._interaction = 'endpoint'
+                    self._start_autoscroll()
+                    self._endpoint_shape_id = shape.id
+                    self._endpoint_which = ep
+                    self._endpoint_before = {
+                        shape.id: {
+                            'x': shape.x,
+                            'y': shape.y,
+                            'width': shape.width,
+                            'height': shape.height,
+                            'start_binding': shape.start_binding,
+                            'end_binding': shape.end_binding,
+                            'start_anchor': shape.start_anchor,
+                            'end_anchor': shape.end_anchor,
+                        }
+                    }
+                    self._endpoint_affected_targets = {
+                        tid for tid in (shape.start_binding, shape.end_binding) if tid
+                    }
+                    self._binding_preview_id = None
+                    self.set_cursor_from_name('grabbing')
+                    return
             if shape.type == ShapeType.ARROW and hit_test_bend_handle(shape, wx, wy, self.camera.zoom):
                 self._interaction = 'bend'
                 self._bend_shape_id = shape.id
@@ -1335,6 +1404,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 target = self._find_bindable_shape(wx, wy, exclude_id=self._draft_shape.start_binding)
                 if target is not None:
                     self._draft_shape.end_binding = target.id
+                    self._draft_shape.end_anchor = normalized_anchor_for_point(target, wx, wy)
                     self._binding_preview_id = target.id
                     start_shape = (
                         self.document.get_shape(self._draft_shape.start_binding)
@@ -1342,21 +1412,34 @@ class ChalkboardCanvas(Gtk.Widget):
                         else None
                     )
                     if start_shape is not None:
-                        (nsx, nsy), (tx, ty) = compute_connector_endpoints(start_shape, target)
+                        lane_offsets = connector_lane_offsets([*self.document.shapes, self._draft_shape])
+                        (nsx, nsy), (tx, ty) = compute_connector_endpoints(
+                            start_shape,
+                            target,
+                            lane_offset=lane_offsets.get(self._draft_shape.id, 0.0),
+                            start_anchor=self._draft_shape.start_anchor,
+                            end_anchor=self._draft_shape.end_anchor,
+                        )
                         self._draft_shape.x = nsx
                         self._draft_shape.y = nsy
                         sx, sy = nsx, nsy
                     else:
-                        tx, ty = anchor_point_toward(target, sx, sy)
+                        tx, ty = resolve_anchor_point(target, self._draft_shape.end_anchor, sx, sy)
                     self._draft_shape.width = tx - sx
                     self._draft_shape.height = ty - sy
                 else:
                     self._draft_shape.end_binding = None
+                    self._draft_shape.end_anchor = None
                     self._binding_preview_id = None
                     if self._draft_shape.start_binding:
                         start_shape = self.document.get_shape(self._draft_shape.start_binding)
                         if start_shape is not None:
-                            nsx, nsy = anchor_point_toward(start_shape, wx, wy)
+                            nsx, nsy = resolve_anchor_point(
+                                start_shape,
+                                self._draft_shape.start_anchor,
+                                wx,
+                                wy,
+                            )
                             self._draft_shape.x = nsx
                             self._draft_shape.y = nsy
                             sx, sy = nsx, nsy
@@ -1500,6 +1583,74 @@ class ChalkboardCanvas(Gtk.Widget):
                     rotation = round(rotation / ROTATE_SNAP_RAD) * ROTATE_SNAP_RAD
                 shape.rotation = rotation
                 self.queue_draw()
+        elif self._interaction == 'endpoint' and self._endpoint_shape_id and self._endpoint_which:
+            shape = self.document.get_shape(self._endpoint_shape_id)
+            if shape is not None:
+                other_binding = (
+                    shape.end_binding if self._endpoint_which == 'start' else shape.start_binding
+                )
+                target = self._find_bindable_shape(wx, wy, exclude_id=other_binding)
+                if target is not None:
+                    self._endpoint_affected_targets.add(target.id)
+                    self._binding_preview_id = target.id
+                    anchor = normalized_anchor_for_point(target, wx, wy)
+                    if self._endpoint_which == 'start':
+                        shape.start_binding = target.id
+                        shape.start_anchor = anchor
+                    else:
+                        shape.end_binding = target.id
+                        shape.end_anchor = anchor
+                    s_target = self.document.get_shape(shape.start_binding) if shape.start_binding else None
+                    e_target = self.document.get_shape(shape.end_binding) if shape.end_binding else None
+                    if s_target is not None and e_target is not None:
+                        lane_offsets = connector_lane_offsets(self.document.shapes)
+                        (nsx, nsy), (nex, ney) = compute_connector_endpoints(
+                            s_target,
+                            e_target,
+                            lane_offset=lane_offsets.get(shape.id, 0.0),
+                            start_anchor=shape.start_anchor,
+                            end_anchor=shape.end_anchor,
+                        )
+                        shape.x, shape.y = nsx, nsy
+                        shape.width, shape.height = nex - nsx, ney - nsy
+                    elif self._endpoint_which == 'start':
+                        ex, ey = shape.x + shape.width, shape.y + shape.height
+                        nsx, nsy = resolve_anchor_point(target, shape.start_anchor, ex, ey)
+                        shape.x, shape.y = nsx, nsy
+                        shape.width, shape.height = ex - nsx, ey - nsy
+                    else:
+                        nsx, nsy = shape.x, shape.y
+                        nex, ney = resolve_anchor_point(target, shape.end_anchor, nsx, nsy)
+                        shape.width, shape.height = nex - nsx, ney - nsy
+                else:
+                    self._binding_preview_id = None
+                    if self._endpoint_which == 'start':
+                        shape.start_binding = None
+                        shape.start_anchor = None
+                        ex, ey = shape.x + shape.width, shape.y + shape.height
+                        if shape.end_binding:
+                            e_target = self.document.get_shape(shape.end_binding)
+                            if e_target is not None:
+                                ex, ey = resolve_anchor_point(e_target, shape.end_anchor, wx, wy)
+                        dx, dy = wx - ex, wy - ey
+                        if shift:
+                            dx, dy = constrain_angle_delta(dx, dy)
+                        shape.x, shape.y = ex + dx, ey + dy
+                        shape.width, shape.height = -dx, -dy
+                    else:
+                        shape.end_binding = None
+                        shape.end_anchor = None
+                        nsx, nsy = shape.x, shape.y
+                        if shape.start_binding:
+                            s_target = self.document.get_shape(shape.start_binding)
+                            if s_target is not None:
+                                nsx, nsy = resolve_anchor_point(s_target, shape.start_anchor, wx, wy)
+                                shape.x, shape.y = nsx, nsy
+                        dx, dy = wx - nsx, wy - nsy
+                        if shift:
+                            dx, dy = constrain_angle_delta(dx, dy)
+                        shape.width, shape.height = dx, dy
+                self.queue_draw()
         elif self._interaction == 'bend' and self._bend_shape_id:
             if not self._bend_started:
                 dsx, dsy = self._drag_start_screen
@@ -1550,6 +1701,48 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._notify_selection_changed()
             else:
                 self.queue_draw()
+        elif interaction == 'endpoint' and self._endpoint_shape_id:
+            self._binding_preview_id = None
+            shape = self.document.get_shape(self._endpoint_shape_id)
+            before = dict(self._endpoint_before)
+            affected = set(self._endpoint_affected_targets)
+            if shape is not None and affected:
+                # Snapshot sibling connectors sharing any affected target so undo restores them too
+                for cand in self.document.shapes:
+                    if (
+                        cand.id not in before
+                        and cand.type in (ShapeType.ARROW, ShapeType.LINE)
+                        and (
+                            (cand.start_binding in affected)
+                            or (cand.end_binding in affected)
+                        )
+                    ):
+                        before[cand.id] = {
+                            'x': cand.x,
+                            'y': cand.y,
+                            'width': cand.width,
+                            'height': cand.height,
+                        }
+                self.document.update_bindings(affected)
+            after: dict[str, dict] = {}
+            changed_before: dict[str, dict] = {}
+            for sid, b_fields in before.items():
+                s = self.document.get_shape(sid)
+                if s is None:
+                    continue
+                a_fields = {k: getattr(s, k) for k in b_fields}
+                if a_fields != b_fields:
+                    changed_before[sid] = b_fields
+                    after[sid] = a_fields
+            if after:
+                self.history.execute(UpdateFieldsCommand(changed_before, after), self.document)
+                self._notify_history_changed()
+            self._endpoint_shape_id = None
+            self._endpoint_which = None
+            self._endpoint_before.clear()
+            self._endpoint_affected_targets.clear()
+            self._update_hover_cursor(self._pointer_x, self._pointer_y)
+            self.queue_draw()
         elif interaction == 'bend' and self._bend_shape_id:
             shape = self.document.get_shape(self._bend_shape_id)
             if shape is not None and shape.curve_offset != self._bend_initial_offset:

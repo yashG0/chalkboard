@@ -77,9 +77,23 @@ class AddShapesCommand(Command):
             changes.append(CreateShape(shape_id=item['id'], data=item))
         self._snapshots = updated_snapshots
         document.apply(changes)
+        affected: set[str] = set()
+        for snap in self._snapshots:
+            if snap.get('start_binding') and snap.get('end_binding'):
+                affected.add(snap['start_binding'])
+                affected.add(snap['end_binding'])
+        if affected:
+            document.update_bindings(affected)
 
     def undo(self, document: Document) -> None:
+        affected: set[str] = set()
+        for snap in self._snapshots:
+            if snap.get('start_binding') and snap.get('end_binding'):
+                affected.add(snap['start_binding'])
+                affected.add(snap['end_binding'])
         document.apply([DeleteShape(shape_id=s['id']) for s in reversed(self._snapshots)])
+        if affected:
+            document.update_bindings(affected)
 
 
 class DeleteShapesCommand(Command):
@@ -93,12 +107,26 @@ class DeleteShapesCommand(Command):
 
     def do(self, document: Document) -> None:
         self._inverses = document.apply([DeleteShape(shape_id=s['id']) for s in self._snapshots])
+        affected: set[str] = set()
+        for snap in self._snapshots:
+            if snap.get('start_binding') and snap.get('end_binding'):
+                affected.add(snap['start_binding'])
+                affected.add(snap['end_binding'])
+        if affected:
+            document.update_bindings(affected)
 
     def undo(self, document: Document) -> None:
         if self._inverses is not None:
             document.apply(self._inverses)
         else:
             document.apply([CreateShape(shape_id=s['id'], data=s) for s in self._snapshots])
+        affected: set[str] = set()
+        for snap in self._snapshots:
+            if snap.get('start_binding') and snap.get('end_binding'):
+                affected.add(snap['start_binding'])
+                affected.add(snap['end_binding'])
+        if affected:
+            document.update_bindings(affected)
 
 
 class TransformShapesCommand(Command):

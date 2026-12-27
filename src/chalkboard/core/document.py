@@ -29,6 +29,8 @@ _UPDATABLE_FIELDS = frozenset({
     'end_arrow',
     'start_binding',
     'end_binding',
+    'start_anchor',
+    'end_anchor',
     'group_id',
     'locked',
     'asset_id',
@@ -42,6 +44,8 @@ def _snapshot_field(shape: Shape, name: str) -> Any:
         return value.to_dict()
     if name == 'points':
         return [[px, py] for px, py in value]
+    if name in ('start_anchor', 'end_anchor') and value is not None:
+        return [value[0], value[1]]
     return value
 
 
@@ -50,8 +54,47 @@ def _apply_field(shape: Shape, name: str, value: Any) -> None:
         shape.style = value.copy() if isinstance(value, Style) else Style.from_dict(value)
     elif name == 'points':
         shape.points = [(float(p[0]), float(p[1])) for p in value]
+    elif name in ('start_anchor', 'end_anchor'):
+        if value is None:
+            setattr(shape, name, None)
+        else:
+            setattr(shape, name, (float(value[0]), float(value[1])))
     else:
         setattr(shape, name, value)
+
+
+def connector_lane_offsets(
+    shapes: list[Shape],
+    lane_spacing: float = 24.0,
+) -> dict[str, float]:
+    """Compute symmetric perpendicular lane offsets for parallel connectors.
+
+    Arrows/lines sharing the same unordered pair of bound shapes spread cleanly
+    into parallel tracks (e.g. ``[-12, +12]`` for 2, ``[-24, 0, +24]`` for 3).
+    Single connectors always get ``0.0``.
+    """
+    groups: dict[frozenset[str], list[Shape]] = {}
+    for shape in shapes:
+        if (
+            shape.type in (ShapeType.ARROW, ShapeType.LINE)
+            and shape.start_binding
+            and shape.end_binding
+            and shape.start_binding != shape.end_binding
+            and shape.start_anchor is None
+            and shape.end_anchor is None
+        ):
+            key = frozenset((shape.start_binding, shape.end_binding))
+            groups.setdefault(key, []).append(shape)
+    offsets: dict[str, float] = {}
+    for members in groups.values():
+        count = len(members)
+        if count == 1:
+            offsets[members[0].id] = 0.0
+            continue
+        mid = (count - 1) / 2.0
+        for idx, shape in enumerate(members):
+            offsets[shape.id] = (idx - mid) * lane_spacing
+    return offsets
 
 
 @dataclass
@@ -257,8 +300,9 @@ class Document:
         *,
         inverses: list[Change] | None = None,
     ) -> None:
-        from .geometry import anchor_point_toward, compute_connector_endpoints
+        from .geometry import compute_connector_endpoints, resolve_anchor_point
 
+        lane_offsets = connector_lane_offsets(self.shapes)
         for shape in self.shapes:
             if shape.type not in (ShapeType.ARROW, ShapeType.LINE):
                 continue
@@ -279,13 +323,16 @@ class Document:
                 (start_x, start_y), (end_x, end_y) = compute_connector_endpoints(
                     start_target,
                     end_target,
+                    lane_offset=lane_offsets.get(shape.id, 0.0),
+                    start_anchor=shape.start_anchor,
+                    end_anchor=shape.end_anchor,
                 )
                 changed = True
             elif needs_update and start_target is not None:
-                start_x, start_y = anchor_point_toward(start_target, end_x, end_y)
+                start_x, start_y = resolve_anchor_point(start_target, shape.start_anchor, end_x, end_y)
                 changed = True
             elif needs_update and end_target is not None:
-                end_x, end_y = anchor_point_toward(end_target, start_x, start_y)
+                end_x, end_y = resolve_anchor_point(end_target, shape.end_anchor, start_x, start_y)
                 changed = True
 
             if changed or clear_start or clear_end:
@@ -298,8 +345,18 @@ class Document:
                         prev_fields['height'] = shape.height
                     if clear_start:
                         prev_fields['start_binding'] = shape.start_binding
+                        prev_fields['start_anchor'] = (
+                            [shape.start_anchor[0], shape.start_anchor[1]]
+                            if shape.start_anchor is not None
+                            else None
+                        )
                     if clear_end:
                         prev_fields['end_binding'] = shape.end_binding
+                        prev_fields['end_anchor'] = (
+                            [shape.end_anchor[0], shape.end_anchor[1]]
+                            if shape.end_anchor is not None
+                            else None
+                        )
                     if prev_fields:
                         inverses.append(UpdateShape(shape_id=shape.id, fields=prev_fields))
 
@@ -310,5 +367,7 @@ class Document:
                 shape.height = end_y - start_y
             if clear_start:
                 shape.start_binding = None
+                shape.start_anchor = None
             if clear_end:
                 shape.end_binding = None
+                shape.end_anchor = None

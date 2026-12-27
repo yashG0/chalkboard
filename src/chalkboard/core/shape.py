@@ -74,6 +74,8 @@ class Shape:
     end_arrow: str = 'none'
     start_binding: str | None = None
     end_binding: str | None = None
+    start_anchor: tuple[float, float] | None = None
+    end_anchor: tuple[float, float] | None = None
     group_id: str | None = None
     locked: bool = False
     asset_id: str | None = None
@@ -166,6 +168,8 @@ class Shape:
             end_arrow=self.end_arrow,
             start_binding=self.start_binding if not new_id else None,
             end_binding=self.end_binding if not new_id else None,
+            start_anchor=self.start_anchor if not new_id else None,
+            end_anchor=self.end_anchor if not new_id else None,
             group_id=None if new_id else self.group_id,
             locked=False if new_id else self.locked,
             asset_id=self.asset_id,
@@ -208,6 +212,10 @@ class Shape:
             data['start_binding'] = self.start_binding
         if self.end_binding is not None:
             data['end_binding'] = self.end_binding
+        if self.start_anchor is not None:
+            data['start_anchor'] = [round(self.start_anchor[0], 4), round(self.start_anchor[1], 4)]
+        if self.end_anchor is not None:
+            data['end_anchor'] = [round(self.end_anchor[0], 4), round(self.end_anchor[1], 4)]
         if self.group_id is not None:
             data['group_id'] = self.group_id
         if self.locked:
@@ -250,11 +258,24 @@ class Shape:
             end_arrow=str(raw.get('end_arrow', default_end_arrow)),
             start_binding=raw.get('start_binding'),
             end_binding=raw.get('end_binding'),
+            start_anchor=_parse_anchor(raw.get('start_anchor')),
+            end_anchor=_parse_anchor(raw.get('end_anchor')),
             group_id=raw.get('group_id'),
             locked=bool(raw.get('locked', False)),
             asset_id=raw.get('asset_id'),
             seed=int(raw['seed']) if 'seed' in raw else random.randint(1, 2**31 - 1),
         )
+
+
+def _parse_anchor(raw: Any) -> tuple[float, float] | None:
+    if isinstance(raw, (list, tuple)) and len(raw) == 2:
+        try:
+            ax = max(0.0, min(1.0, float(raw[0])))
+            ay = max(0.0, min(1.0, float(raw[1])))
+            return (ax, ay)
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 def new_shape(
