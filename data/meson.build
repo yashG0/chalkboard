@@ -32,6 +32,14 @@ install_data('me.yashgaurkar.Chalkboard.xml',
   install_dir: get_option('datadir') / 'mime' / 'packages'
 )
 
+install_data(
+  [
+    'fonts/Shantell_Sans-Informal_Regular.ttf',
+    'fonts/OFL.txt',
+  ],
+  install_dir: get_option('datadir') / 'chalkboard' / 'fonts',
+)
+
 compile_schemas = find_program('glib-compile-schemas', required: false, disabler: true)
 test('Validate schema file',
      compile_schemas,

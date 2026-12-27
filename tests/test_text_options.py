@@ -102,8 +102,18 @@ class TestTextOptionsCore(unittest.TestCase):
         self.assertTrue(compute_inspector_sections('select', ['rectangle'], editing=True).text_options)
 
         self.assertEqual(compute_active_choice(['sans', 'sans']), 'sans')
-        self.assertIsNone(compute_active_choice(['sans', 'serif']))
+        self.assertIsNone(compute_active_choice(['sans', 'draw']))
         self.assertIsNone(compute_active_choice(['M', None]))
+
+    def test_legacy_serif_maps_to_draw_and_font_is_registered(self):
+        from chalkboard.canvas.fonts import ensure_bundled_fonts
+        from chalkboard.core.style import FONT_FAMILIES, normalize_font_family
+
+        self.assertEqual(FONT_FAMILIES, (('sans', 'Sans'), ('draw', 'Draw'), ('mono', 'Mono')))
+        self.assertEqual(normalize_font_family('serif'), 'draw')
+        self.assertEqual(normalize_font_family('DRAW'), 'draw')
+        registered = ensure_bundled_fonts()
+        self.assertTrue(any('Shantell_Sans-Informal_Regular.ttf' in p for p in registered))
 
 
 class TestTextOptionsExportsAndWrap(unittest.TestCase):
@@ -116,7 +126,7 @@ class TestTextOptionsExportsAndWrap(unittest.TestCase):
             150,
             80,
             text='Hello wide world wrapping test',
-            font_family='serif',
+            font_family='draw',
             font_size=24.0,
             text_align='left',
         )
@@ -136,7 +146,7 @@ class TestTextOptionsExportsAndWrap(unittest.TestCase):
 
         svg = export_svg_string(doc)
         ET.fromstring(svg)
-        self.assertIn('font-family="serif"', svg)
+        self.assertIn('Shantell Sans Informal', svg)
         self.assertIn('font-family="monospace"', svg)
         self.assertIn('font-size="22.00pt"', svg)
         self.assertIn('font-size="32.00pt"', svg)

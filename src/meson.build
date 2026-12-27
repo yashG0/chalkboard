@@ -58,6 +58,7 @@ install_data(chalkboard_core_sources, install_dir: moduledir / 'core')
 
 chalkboard_canvas_sources = [
   'chalkboard/canvas/__init__.py',
+  'chalkboard/canvas/fonts.py',
   'chalkboard/canvas/grid.py',
   'chalkboard/canvas/renderer.py',
   'chalkboard/canvas/text_overlay.py',

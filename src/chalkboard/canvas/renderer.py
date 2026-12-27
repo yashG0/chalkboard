@@ -48,7 +48,10 @@ from ..core.style import (
     normalize_font_family,
     parse_hex_color,
 )
+from .fonts import ensure_bundled_fonts
 from .grid import draw_grid
+
+ensure_bundled_fonts()
 
 _DEFAULT_DARK_STROKE = parse_hex_color(DEFAULT_DARK_STROKE_HEX) or (0.94, 0.94, 0.95, 1.0)
 _DEFAULT_LIGHT_HEX = DEFAULT_LIGHT_STROKE_HEXES

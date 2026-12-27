@@ -43,18 +43,21 @@ DEFAULT_FONT_SIZE = 18.0
 
 FONT_FAMILIES: tuple[tuple[str, str], ...] = (
     ('sans', 'Sans'),
-    ('serif', 'Serif'),
+    ('draw', 'Draw'),
     ('mono', 'Mono'),
 )
 FONT_FAMILY_TO_PANGO: dict[str, str] = {
     'sans': 'Sans',
-    'serif': 'Serif',
+    'draw': 'Shantell Sans Informal',
     'mono': 'Monospace',
 }
 FONT_FAMILY_TO_CSS: dict[str, str] = {
     'sans': 'sans-serif',
-    'serif': 'serif',
+    'draw': '"Shantell Sans Informal", "Shantell Sans", "Caveat", cursive',
     'mono': 'monospace',
+}
+LEGACY_FONT_ALIASES: dict[str, str] = {
+    'serif': 'draw',
 }
 TEXT_SIZE_PRESETS: tuple[tuple[str, float], ...] = (
     ('S', 14.0),
@@ -66,9 +69,13 @@ TEXT_ALIGNMENTS: tuple[str, ...] = ('left', 'center', 'right')
 
 
 def normalize_font_family(value: str | None) -> str:
-    """Normalize a font family key to ``'sans'``, ``'serif'``, or ``'mono'``."""
+    """Normalize a font family key to ``'sans'``, ``'draw'``, or ``'mono'``.
+
+    Legacy ``'serif'`` values map to ``'draw'`` for backward compatibility.
+    """
     if isinstance(value, str):
         key = value.strip().lower()
+        key = LEGACY_FONT_ALIASES.get(key, key)
         if key in FONT_FAMILY_TO_PANGO:
             return key
     return DEFAULT_FONT_FAMILY

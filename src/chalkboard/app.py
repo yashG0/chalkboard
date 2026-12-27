@@ -14,6 +14,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from .canvas.fonts import ensure_bundled_fonts
 from .config import APP_ID, APP_NAME, APP_VERSION, RESOURCE_BASE_PATH
 from .hud.preferences_dialog import show_preferences_dialog
 from .io.json import load_preferences, save_preferences
@@ -33,6 +34,7 @@ class ChalkboardApplication(Adw.Application):
         )
         self._version = version
         self._pkgdatadir = pkgdatadir
+        ensure_bundled_fonts(pkgdatadir)
         self._prefs = load_preferences()
         self.create_action('quit', lambda *_: self.quit(), ['<control>q'])
         self.create_action('about', self.on_about_action)
