@@ -109,6 +109,7 @@ def _run_autosave_case(mode: str) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as xdg_data:
         env = os.environ.copy()
         env['XDG_DATA_HOME'] = xdg_data
+        env['APPDATA'] = xdg_data
         env['PYTHONPATH'] = str(_SRC_DIR)
         cmd = [sys.executable, '-c', _HELPER, str(gresource), mode]
         xvfb_run = shutil.which('xvfb-run')
