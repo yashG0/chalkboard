@@ -63,7 +63,7 @@ export GI_TYPELIB_PATH="$CONTENTS/Resources/lib/girepository-1.0"
 export GSETTINGS_SCHEMA_DIR="$CONTENTS/Resources/share/glib-2.0/schemas"
 export XDG_DATA_DIRS="$CONTENTS/Resources/share"
 export DYLD_LIBRARY_PATH="$CONTENTS/Frameworks:${DYLD_LIBRARY_PATH:-}"
-export PYTHONPATH="$CONTENTS/Resources/share/chalkboard:$CONTENTS/Resources/lib/python3/site-packages"
+export PYTHONPATH="$CONTENTS/Resources/share/chalkboard$(for d in "$CONTENTS"/Resources/lib/python3.*/site-packages; do [ -d "$d" ] && printf ':%s' "$d"; done)"
 exec python3 - <<'PYEOF' "$@"
 import os, sys
 from pathlib import Path

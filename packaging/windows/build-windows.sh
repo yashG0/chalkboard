@@ -37,6 +37,15 @@ cp -r "$PREFIX/lib/girepository-1.0" "$OUT/lib/"
 cp -r "$PREFIX/share/glib-2.0/schemas/." "$OUT/share/glib-2.0/schemas/"
 glib-compile-schemas "$OUT/share/glib-2.0/schemas"
 
+# Collect gdk-pixbuf loaders and Adwaita icons so UI icons work on a clean Windows PC
+if [[ -d "$PREFIX/lib/gdk-pixbuf-2.0" ]]; then
+  cp -r "$PREFIX/lib/gdk-pixbuf-2.0" "$OUT/lib/"
+fi
+if [[ -d "$PREFIX/share/icons/Adwaita" ]]; then
+  mkdir -p "$OUT/share/icons"
+  cp -r "$PREFIX/share/icons/Adwaita" "$OUT/share/icons/"
+fi
+
 # Collect runtime DLLs from MSYS2 UCRT64
 cp "$PREFIX/bin/"*.dll "$OUT/bin/"
 
