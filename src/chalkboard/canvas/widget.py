@@ -197,12 +197,14 @@ class ChalkboardCanvas(Gtk.Widget):
         self._erased_snapshots: list[dict] = []
         self._erased_ids: set[str] = set()
 
-        # Timers for smooth camera animation and edge autoscroll
+        # Frame-clock tick callbacks for VSync-synced camera animation and autoscroll
         self._anim_id = 0
+        self._anim_start_us: int | None = None
         self._anim_start_time = 0.0
         self._anim_from = (0.0, 0.0, 1.0)
         self._anim_to = (0.0, 0.0, 1.0)
         self._autoscroll_id = 0
+        self._autoscroll_last_us: int | None = None
 
         self.set_focusable(True)
         self.set_hexpand(True)
@@ -313,12 +315,13 @@ class ChalkboardCanvas(Gtk.Widget):
 
     def _cancel_camera_animation(self) -> None:
         if self._anim_id:
-            GLib.source_remove(self._anim_id)
+            self.remove_tick_callback(self._anim_id)
             self._anim_id = 0
+        self._anim_start_us = None
 
     def _animate_camera_to(self, target: Camera) -> None:
         self._cancel_camera_animation()
-        if not self._animations_enabled():
+        if not self._animations_enabled() or not self.get_mapped():
             self.camera.x = target.x
             self.camera.y = target.y
             self.camera.zoom = target.zoom
@@ -327,11 +330,18 @@ class ChalkboardCanvas(Gtk.Widget):
 
         self._anim_from = (self.camera.x, self.camera.y, self.camera.zoom)
         self._anim_to = (target.x, target.y, target.zoom)
+        self._anim_start_us = None
         self._anim_start_time = time.monotonic()
-        self._anim_id = GLib.timeout_add(16, self._tick_camera_animation)
+        self._anim_id = self.add_tick_callback(self._tick_camera_animation)
 
-    def _tick_camera_animation(self) -> bool:
-        elapsed = time.monotonic() - self._anim_start_time
+    def _tick_camera_animation(self, _widget=None, frame_clock=None) -> bool:
+        if frame_clock is not None:
+            now_us = int(frame_clock.get_frame_time())
+            if self._anim_start_us is None:
+                self._anim_start_us = now_us
+            elapsed = max(0.0, (now_us - self._anim_start_us) / 1_000_000.0)
+        else:
+            elapsed = max(0.0, time.monotonic() - self._anim_start_time)
         t = min(1.0, elapsed / CAMERA_ANIM_DURATION_S)
         eased = ease_out_cubic(t)
         fx, fy, fz = self._anim_from
@@ -342,8 +352,9 @@ class ChalkboardCanvas(Gtk.Widget):
         self._notify_camera_changed()
         if t >= 1.0:
             self._anim_id = 0
-            return False
-        return True
+            self._anim_start_us = None
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
 
     def zoom_to_fit(self) -> None:
         """Smoothly frame all shapes in the viewport."""
@@ -376,18 +387,29 @@ class ChalkboardCanvas(Gtk.Widget):
             self._animate_camera_to(target)
 
     def _start_autoscroll(self) -> None:
-        if not self._autoscroll_id:
-            self._autoscroll_id = GLib.timeout_add(16, self._tick_autoscroll)
+        if not self._autoscroll_id and self.get_mapped():
+            self._autoscroll_last_us = None
+            self._autoscroll_id = self.add_tick_callback(self._tick_autoscroll)
 
     def _stop_autoscroll(self) -> None:
         if self._autoscroll_id:
-            GLib.source_remove(self._autoscroll_id)
+            self.remove_tick_callback(self._autoscroll_id)
             self._autoscroll_id = 0
+        self._autoscroll_last_us = None
 
-    def _tick_autoscroll(self) -> bool:
+    def _tick_autoscroll(self, _widget=None, frame_clock=None) -> bool:
         if self._interaction not in ('draw', 'move', 'resize', 'marquee'):
             self._autoscroll_id = 0
-            return False
+            self._autoscroll_last_us = None
+            return GLib.SOURCE_REMOVE
+        # Scale velocity by actual frame delta so 60/120/144 Hz feel identical
+        dt_scale = 1.0
+        if frame_clock is not None:
+            now_us = int(frame_clock.get_frame_time())
+            if self._autoscroll_last_us is not None:
+                dt_s = max(0.0, (now_us - self._autoscroll_last_us) / 1_000_000.0)
+                dt_scale = min(3.0, max(0.25, dt_s * 60.0))
+            self._autoscroll_last_us = now_us
         vx, vy = edge_autoscroll_velocity(
             self._pointer_x,
             self._pointer_y,
@@ -397,11 +419,11 @@ class ChalkboardCanvas(Gtk.Widget):
             max_speed=AUTOSCROLL_MAX_SPEED,
         )
         if vx == 0.0 and vy == 0.0:
-            return True
-        self.camera.pan_screen(vx, vy)
+            return GLib.SOURCE_CONTINUE
+        self.camera.pan_screen(vx * dt_scale, vy * dt_scale)
         self._notify_camera_changed()
         self._apply_drag_at_screen(self._pointer_x, self._pointer_y)
-        return True
+        return GLib.SOURCE_CONTINUE
 
     def cancel_active_gesture(self) -> bool:
         """Cancel any in-progress drag/draw/edit gesture and revert preview state."""
