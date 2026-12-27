@@ -65,9 +65,26 @@ class TestGpuTextureCacheAndWhatsNew(unittest.TestCase):
         self.assertEqual(cache._textures, {})
 
     def test_about_dialog_has_release_notes(self):
+        import ast
+        import xml.etree.ElementTree as ET
+
         app_src = (Path(__file__).resolve().parent.parent / 'src' / 'chalkboard' / 'app.py').read_text(encoding='utf-8')
         self.assertIn("release_notes_version='2.5.0'", app_src)
         self.assertIn('release_notes=(', app_src)
+
+        # Adw.AboutDialog only accepts p, ul, ol, li, em, code (never <b>)
+        tree = ast.parse(app_src)
+        release_notes_val = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg == 'release_notes':
+                        release_notes_val = ast.literal_eval(kw.value)
+        self.assertIsNotNone(release_notes_val)
+        root = ET.fromstring(f'<root>{release_notes_val}</root>')
+        allowed = {'root', 'p', 'ul', 'ol', 'li', 'em', 'code'}
+        for elem in root.iter():
+            self.assertIn(elem.tag, allowed, f'Unsupported Adw.AboutDialog tag: <{elem.tag}>')
 
 
 if __name__ == '__main__':
