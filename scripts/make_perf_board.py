@@ -29,7 +29,7 @@ from chalkboard.core.style import Style
 from chalkboard.io.container import load_chalk, save_chalk
 
 _STROKES = ('#f0f0f2', '#4dabf7', '#51cf66', '#fcc419', '#ff6b6b', '#cc5de8')
-_FILLS = ('none', '#a5d8ff', '#b2f2bb', '#ffec99', '#ffc9c9', '#eebefa')
+_FILLS = (None, '#a5d8ff', '#b2f2bb', '#ffec99', '#ffc9c9', '#eebefa')
 _TEXT_SAMPLES = (
     'Service API',
     'Cache Layer',

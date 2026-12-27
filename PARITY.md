@@ -72,12 +72,14 @@ This writes and load-verifies:
 
 | OS | Board | Pan Frame Time (avg / p95 ms) | Zoom Frame Time (avg / p95 ms) | Resolution | Scale Factor | Refresh Rate | GPU | GSK Renderer | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| **Linux** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
-| **Linux** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
+| **Linux** | `perf_1000.chalk` | 18.97 / 33.60 (52.7 FPS, p50 13.77, max 34.32) | 21.25 / 35.34 (47.1 FPS, p50 23.53, max 47.06) | 1920×1080 (win 1280×720) | 1 | 85.00 Hz | AMD Radeon Graphics (radeonsi, renoir, ACO) | `GskVulkanRenderer` | Pass (measured) |
+| **Linux** | `perf_10000.chalk` | 22.61 / 23.74 (44.2 FPS, p50 23.56, max 34.24) | 23.54 / 36.88 (42.5 FPS, p50 23.57, max 59.07) | 1920×1080 (win 1280×720) | 1 | 85.00 Hz | AMD Radeon Graphics (radeonsi, renoir, ACO) | `GskVulkanRenderer` | Pass (measured) |
 | **Windows** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
 | **Windows** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
 | **macOS** | `perf_1000.chalk` | — | — | — | — | — | — | — | Untested |
 | **macOS** | `perf_10000.chalk` | — | — | — | — | — | — | — | Untested |
+
+> Linux numbers measured directly via `Gdk.FrameClock` tick callbacks on CachyOS (Wayland, `GSK_DEBUG=renderer`), `ChalkboardWindow` at 1280×720, 30 warmup frames + 89 pan frames + 89 zoom frames (`0.25×`–`2.0×`), `ERRORS: 0`. Cache footprint: `perf_1000.chalk` = 572 textures / 14.82 MiB; `perf_10000.chalk` = 627 textures / 14.63 MiB. Note: ~23.5 ms equals 2 vsync intervals at 85 Hz (11.76 ms/frame).
 
 ### How to Capture These Metrics
 1. **Launch with GSK renderer & Inspector logging enabled:**
