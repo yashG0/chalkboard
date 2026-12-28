@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.6.1
+Version:        2.6.2
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,6 +65,11 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Mon Dec 28 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.2-1
+- Explicit Document.clone() autosave snapshots & gesture/edit deferral
+- Revision-keyed SpatialGrid culling (~7x lower 10k-shape CPU frame time)
+- Documentation, screenshot refresh, and CI job cleanup
+
 * Sun Dec 27 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.1-1
 - Hotfix: restore autosave snapshot (copy.deepcopy) and fix SpatialGrid signature
 

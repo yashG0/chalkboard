@@ -1,5 +1,24 @@
 # Chalkboard Release Notes
 
+## v2.6.2 — Faster Autosave, Revision-Keyed Spatial Index & Cleanup (2026-12-28)
+
+Performance, reliability, and documentation update.
+
+### Performance & Reliability
+- **Explicit Autosave Snapshots (`Document.clone()`):** Replaced `copy.deepcopy()` on the GTK main thread in `ChalkboardWindow._on_autosave()` with explicit `Document.clone()` / `Shape.clone(new_id=False)` (copies `style`, `points`, `pressures`, and `start_anchor`/`end_anchor` tuples independently). Measured median snapshot time drops from `6.60 → 1.74 ms` (500 mixed, `3.8×`), `26.65 → 7.74 ms` (2,000 mixed, `3.4×`), `147.76 → 46.97 ms` (10,000 mixed, `3.1×`), and `131.04 → 43.89 ms` (10,000 labelled rectangles, `3.0×`).
+- **Gesture-Safe Autosave Deferral:** Defers autosave while a pointer gesture or inline text edit is active (2 s retry, capped at 60 s). Forced saves after 60 s fold live uncommitted text (existing shapes or brand-new standalone text) into the snapshot without closing the editor or mutating UI state.
+- **Revision-Keyed `SpatialGrid`:** Replaced per-frame 10-field signature scanning in `SpatialGrid.ensure_indexed()` with `(document.uid, document.revision)` (immune to GC `id()` reuse) and bumped `revision` across `Document.apply()`, `update_bindings()`, and every live gesture mutation. Measured on `perf_10000.chalk` (90 pan frames, `1280×720` @ `85 Hz`, AMD Radeon Renoir, GTK `4.24.2` Wayland):
+  - `VulkanRenderer`: `ensure_indexed()` `2.62 → 0.0048 ms` (**~546×**), `do_snapshot()` CPU p50 / p95 `3.13 / 3.77 → 0.45 / 0.64 ms` (**~7.0×**).
+  - `GLRenderer`: `ensure_indexed()` `2.02 → 0.0020 ms` (**~1,010×**), `do_snapshot()` CPU p50 / p95 `2.41 / 2.58 → 0.36 / 0.43 ms` (**~6.7×**).
+
+### Docs & Cleanup
+- Documented the **GNOME 51 runtime** requirement (`org.gnome.Platform/x86_64/51`) and install commands for machines without Flathub configured (release bundles do not embed `runtime-repo=`).
+- Updated `README.md` and `PARITY.md` with measured `10,000`-shape `do_snapshot()` CPU times (including culling), replacing the stale `2,000`-shape `4.99 ms` figure.
+- Refreshed all four `data/screenshots/*.png` captures from current `v2.6.x` GTK4 UI.
+- Renamed CI jobs `spike-windows` → `test-windows` and `spike-macos` → `test-macos` in `.github/workflows/ci.yml`.
+
+---
+
 ## v2.6.1 — Autosave Hotfix & Spatial Index Fix (2026-12-27)
 
 Hotfix release fixing broken autosave / crash recovery introduced in `v2.6.0`.

@@ -47,6 +47,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.2" date="2026-12-28">
+      <description translate="no">
+        <p>Performance, reliability, and documentation update.</p>
+        <ul>
+          <li>Replaced copy.deepcopy() in autosave with explicit Document.clone() (3x faster on 10,000 shapes) and deferred autosave during active gestures/edits (60 s max defer, preserving uncommitted text)</li>
+          <li>Replaced per-frame SpatialGrid signature scans with a document (uid, revision) counter, cutting 10,000-shape do_snapshot() CPU time from 3.13 ms to 0.45 ms (Vulkan) and 2.41 ms to 0.36 ms (GL)</li>
+          <li>Documented the GNOME 51 Flatpak runtime requirement and install steps without Flathub</li>
+          <li>Refreshed application screenshots and renamed Windows/macOS CI jobs</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.1" date="2026-12-27">
       <description translate="no">
         <p>Hotfix release restoring autosave and crash recovery.</p>
