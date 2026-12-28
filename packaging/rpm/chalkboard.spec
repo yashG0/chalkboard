@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.6.2
+Version:        2.6.3
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,6 +65,11 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Mon Dec 28 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.3-1
+- Add native GTK4 Focus Mode (Ctrl+Shift+F) with top-edge hover exit pill and F11 fullscreen
+- Lift toast notifications above bottom floating toolbar in normal mode
+- Fix inspector button default state, Focus Mode compact leak, stale autosave retry timer, and tooltips
+
 * Mon Dec 28 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.2-1
 - Explicit Document.clone() autosave snapshots & gesture/edit deferral
 - Revision-keyed SpatialGrid culling (~7x lower 10k-shape CPU frame time)

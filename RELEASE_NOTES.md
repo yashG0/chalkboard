@@ -1,5 +1,24 @@
 # Chalkboard Release Notes
 
+## v2.6.3 — Native Focus Mode, Fullscreen & UI Polish (2026-12-28)
+
+Adds distraction-free Focus Mode matching standard GNOME/Libadwaita apps, `F11` fullscreen, and fixes several UI/state glitches.
+
+### Features
+- **Native Focus Mode (`Ctrl+Shift+F` / `⇧⌘F`):** Uses `AdwToolbarView` (`set_reveal_top_bars(False)` and `set_extend_content_to_top_edge(True)`) to present an edge-to-edge canvas with all floating chrome hidden (toolbar, zoom bar, status pill, and inspector).
+- **Top-Edge Hover Reveal:** Moving or entering near the top edge (`y <= 32px`, suppressed during active pointer drags) slides down a rounded **Exit Focus Mode** pill (`Gtk.Revealer`, `SLIDE_DOWN`); moving down (`y > 72px`) or leaving hides it smoothly.
+- **Fullscreen (`F11`):** Added stateful `win.fullscreen` action and **View** section in the main menu alongside a headerbar Focus Mode toggle button. `Esc` closes the inspector first, then exits Focus Mode. Updated the keyboard shortcuts dialog.
+
+### Fixes
+- **Toast / Toolbar Overlap:** Lifted `Adw.Toast` notifications `66px` above the bottom floating toolbar in normal mode (`.chalkboard-toolbar-visible`); restores default bottom position in Focus Mode.
+- **Inspector Button Default:** Fixed `inspector_button` starting active (`True` → `False`) when the inspector is hidden.
+- **Compact Breakpoint Leak:** Guarded `_set_compact_layout()` so resizing across `900px` in Focus Mode never re-shows the status pill.
+- **Stale Autosave Retry Timer:** Cleared `_autosave_first_deferred` and cancelled `_autosave_retry_id` when clearing recovery or loading a document.
+- **Platform-Aware Tooltips:** Replaced hardcoded `Ctrl+1` / `Ctrl+2` tooltips in `StatusPill` with `format_shortcut()`.
+- **GTK4 Deprecations:** Replaced `Gtk.CssProvider.load_from_data()` with `load_from_string()` (with compatibility fallback).
+
+---
+
 ## v2.6.2 — Faster Autosave, Revision-Keyed Spatial Index & Cleanup (2026-12-28)
 
 Performance, reliability, and documentation update.

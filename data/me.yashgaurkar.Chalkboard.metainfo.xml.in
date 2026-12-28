@@ -47,6 +47,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.3" date="2026-12-28">
+      <description translate="no">
+        <p>Adds native Focus Mode, F11 fullscreen, and fixes several UI and state glitches.</p>
+        <ul>
+          <li>Added distraction-free Focus Mode (Ctrl+Shift+F) using AdwToolbarView with top-edge hover Exit Focus Mode pill</li>
+          <li>Added F11 fullscreen toggle, headerbar Focus Mode button, View menu section, and updated shortcuts dialog</li>
+          <li>Lifted toast notifications above the bottom floating toolbar in normal mode</li>
+          <li>Fixed inspector button initial state, compact breakpoint status pill leak in Focus Mode, stale autosave retry timer, and hardcoded shortcut tooltips</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.2" date="2026-12-28">
       <description translate="no">
         <p>Performance, reliability, and documentation update.</p>

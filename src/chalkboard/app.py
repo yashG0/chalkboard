@@ -257,14 +257,14 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
-            release_notes_version='2.6.2',
+            release_notes_version='2.6.3',
             release_notes=(
-                '<p>Faster autosave snapshots, much lower per-frame culling overhead on large boards, and documentation cleanup.</p>'
+                '<p>Native Focus Mode, F11 fullscreen, and several UI polish fixes.</p>'
                 '<ul>'
-                '<li>Replaced <code>copy.deepcopy()</code> in autosave with explicit <code>Document.clone()</code> (3× faster on 10,000 shapes) and deferred saves during active drags or typing (capped at 60 s, preserving live uncommitted text).</li>'
-                '<li>Replaced per-frame <code>SpatialGrid</code> signature scans with a document <code>(uid, revision)</code> counter (~7× lower <code>do_snapshot()</code> CPU time on 10,000 shapes).</li>'
-                '<li>Documented the GNOME 51 Flatpak runtime requirement for systems without Flathub configured.</li>'
-                '<li>Refreshed screenshots and updated cross-platform CI job names.</li>'
+                '<li>Added distraction-free Focus Mode (<code>Ctrl+Shift+F</code>) using <code>AdwToolbarView</code> with a top-edge hover Exit Focus Mode pill.</li>'
+                '<li>Added <code>F11</code> fullscreen, headerbar Focus Mode toggle, View menu entries, and updated shortcuts dialog.</li>'
+                '<li>Lifted toast notifications above the bottom floating toolbar in normal mode.</li>'
+                '<li>Fixed inspector button initial state, compact-layout status pill leak in Focus Mode, stale autosave retry timers, and platform-aware shortcut tooltips.</li>'
                 '</ul>'
             ),
             translator_credits=_('translator-credits'),
