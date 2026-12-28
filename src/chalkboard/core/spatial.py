@@ -19,6 +19,8 @@ class SpatialGrid:
         self._cells: dict[tuple[int, int], list[int]] = {}
         self._oversized: list[int] = []
         self._signature: tuple | None = None
+        self._rev_key: tuple[int | None, int] | None = None
+        self._rev_count: int = -1
 
     def _cell_range(self, rect: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
         x1, y1, x2, y2 = rect
@@ -51,13 +53,30 @@ class SpatialGrid:
             ),
         )
 
-    def ensure_indexed(self, shapes: list[Shape]) -> None:
-        """Rebuild the grid only when the shape list or geometry has changed."""
+    def ensure_indexed(
+        self,
+        shapes: list[Shape],
+        *,
+        revision: int | None = None,
+        doc_key: int | None = None,
+    ) -> None:
+        """Rebuild the grid only when the document revision or shape signature changed."""
+        if revision is not None:
+            key = (doc_key, revision)
+            if key == self._rev_key and len(shapes) == self._rev_count:
+                return
+            self.rebuild(shapes)
+            self._rev_key = key
+            self._rev_count = len(shapes)
+            self._signature = None
+            return
         sig = self._shape_signature(shapes)
         if sig == self._signature:
             return
         self.rebuild(shapes)
         self._signature = sig
+        self._rev_key = None
+        self._rev_count = -1
 
     def rebuild(self, shapes: list[Shape]) -> None:
         cells: dict[tuple[int, int], list[int]] = {}

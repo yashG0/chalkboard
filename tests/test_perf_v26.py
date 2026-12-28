@@ -105,6 +105,74 @@ class TestSpatialGrid(unittest.TestCase):
         grid2.ensure_indexed([line2])
         self.assertEqual(grid2.query_indices((240, 40, 250, 60)), [0])
 
+    def test_revision_skips_rebuild_on_steady_pan_and_tracks_all_mutations(self):
+        from chalkboard.core.document import Document
+        from chalkboard.core.history import History, TransformShapesCommand, ShapeTransform
+
+        doc = Document()
+        s1 = new_shape(ShapeType.RECTANGLE, 0, 0, 100, 80)
+        s2 = new_shape(ShapeType.RECTANGLE, 400, 0, 100, 80)
+        doc.add_shape(s1)
+        r1 = doc.revision
+        self.assertGreater(r1, 0)
+
+        grid = SpatialGrid(cell_size=256.0)
+        rebuilds = 0
+        orig_rebuild = grid.rebuild
+
+        def _count_rebuild(shapes):
+            nonlocal rebuilds
+            rebuilds += 1
+            return orig_rebuild(shapes)
+
+        grid.rebuild = _count_rebuild
+        grid.ensure_indexed(doc.shapes, revision=doc.revision, doc_key=doc.uid)
+        self.assertEqual(rebuilds, 1)
+
+        # Steady pan (unchanged doc/revision) must never rebuild
+        for _ in range(10):
+            grid.ensure_indexed(doc.shapes, revision=doc.revision, doc_key=doc.uid)
+        self.assertEqual(rebuilds, 1)
+
+        # Add shape via Document.apply / add_shape bumps revision and rebuilds
+        doc.add_shape(s2)
+        grid.ensure_indexed(doc.shapes, revision=doc.revision, doc_key=doc.uid)
+        self.assertEqual(rebuilds, 2)
+        self.assertEqual(grid.query_indices((410, 10, 450, 50)), [1])
+
+        # Move via History undo/redo bumps revision and keeps index accurate
+        hist = History()
+        before = {s1.id: ShapeTransform.from_shape(s1)}
+        after = {s1.id: ShapeTransform(x=800.0, y=0.0, width=100.0, height=80.0, rotation=0.0)}
+        hist.execute(TransformShapesCommand(before, after), doc)
+        grid.ensure_indexed(doc.shapes, revision=doc.revision, doc_key=doc.uid)
+        self.assertEqual(rebuilds, 3)
+        self.assertEqual(grid.query_indices((10, 10, 50, 50)), [])
+        self.assertEqual(grid.query_indices((810, 10, 850, 50)), [0])
+
+        hist.undo(doc)
+        grid.ensure_indexed(doc.shapes, revision=doc.revision, doc_key=doc.uid)
+        self.assertEqual(rebuilds, 4)
+        self.assertEqual(grid.query_indices((10, 10, 50, 50)), [0])
+
+        # Bound arrow updated directly via update_bindings() bumps revision
+        arrow = new_shape(
+            ShapeType.ARROW, 100, 40, 300, 0,
+            start_binding=s1.id, end_binding=s2.id,
+        )
+        doc.add_shape(arrow)
+        doc.get_shape(s2.id).x = 900.0
+        rev_before_bind = doc.revision
+        doc.update_bindings({s2.id})
+        self.assertGreater(doc.revision, rev_before_bind)
+
+        # Replacing with a fresh Document (same revision=0, different uid) invalidates
+        fresh = Document()
+        self.assertNotEqual(fresh.uid, doc.uid)
+        grid.ensure_indexed(fresh.shapes, revision=fresh.revision, doc_key=fresh.uid)
+        self.assertEqual(rebuilds, 5)
+        self.assertEqual(grid.query_indices((10, 10, 50, 50)), [])
+
 
 if __name__ == '__main__':
     unittest.main()

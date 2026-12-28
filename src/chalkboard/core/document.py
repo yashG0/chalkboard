@@ -2,12 +2,15 @@
 """GTK-independent document container with single ``apply(changes)`` path."""
 
 from dataclasses import dataclass, field
+import itertools
 from typing import Any
 
 from .changes import Change, CreateShape, DeleteShape, UpdateShape
 from .fractional_index import generate_keys, key_between
 from .shape import Shape, ShapeType, new_id
 from .style import Style
+
+_DOC_UID_SEQ = itertools.count(1)
 
 _UPDATABLE_FIELDS = frozenset({
     'x',
@@ -106,7 +109,23 @@ class Document:
     id: str = field(default_factory=new_id)
 
     def __post_init__(self) -> None:
+        self._uid = next(_DOC_UID_SEQ)
+        self._revision = 0
         self._ensure_z_indices()
+
+    @property
+    def uid(self) -> int:
+        """Process-unique document instance ID (immune to GC ``id()`` reuse)."""
+        return self._uid
+
+    @property
+    def revision(self) -> int:
+        """Monotonic counter bumped whenever document geometry or shape membership changes."""
+        return self._revision
+
+    def bump_revision(self) -> None:
+        """Mark the document as modified so caches such as ``SpatialGrid`` invalidate."""
+        self._revision += 1
 
     def _ensure_z_indices(self) -> None:
         if not self.shapes:
@@ -197,6 +216,8 @@ class Document:
             self._sort_shapes()
         if moved_or_deleted:
             self._update_bindings_internal(moved_or_deleted, inverses=inverses)
+        if inverses or needs_sort:
+            self.bump_revision()
 
         inverses.reverse()
         return inverses
@@ -311,6 +332,7 @@ class Document:
         from .geometry import compute_connector_endpoints, resolve_anchor_point
 
         lane_offsets = connector_lane_offsets(self.shapes)
+        any_mutated = False
         for shape in self.shapes:
             if shape.type not in (ShapeType.ARROW, ShapeType.LINE):
                 continue
@@ -373,9 +395,14 @@ class Document:
                 shape.y = start_y
                 shape.width = end_x - start_x
                 shape.height = end_y - start_y
+                any_mutated = True
             if clear_start:
                 shape.start_binding = None
                 shape.start_anchor = None
+                any_mutated = True
             if clear_end:
                 shape.end_binding = None
                 shape.end_anchor = None
+                any_mutated = True
+        if any_mutated:
+            self.bump_revision()

@@ -91,12 +91,14 @@ This writes and load-verifies:
 
 > **Total `do_snapshot()` CPU time (including culling, `perf_10000.chalk`, 90 pan frames, 1280×720 @ 85 Hz, Wayland, Linux 7.4.0-3-cachyos, Python 3.14.10, GTK 4.24.2, AMD Radeon Graphics / Renoir):**
 >
-> | `GSK_RENDERER` | `do_snapshot()` CPU p50 / p95 (ms) | `do_snapshot()` wall p50 / p95 (ms) | `ensure_indexed()` p50 / p95 (ms) | `query_indices()` p50 / p95 (ms) | `Gdk.FrameClock` p50 / p95 (ms) |
+> | `GSK_RENDERER` | `do_snapshot()` CPU p50 / p95 (ms) | `do_snapshot()` wall p50 / p95 (ms) | `ensure_indexed()` p50 / p95 (ms) | `query_indices()` p50 (ms) | `Gdk.FrameClock` p50 / p95 (ms) |
 > |---|---|---|---|---|---|
-> | `vulkan` *(GTK4 default)* | 3.13 / 3.77 (max 8.01) | 3.18 / 3.80 (max 8.01) | 2.62 / 3.02 | 0.02 / 0.03 | 11.76 / 11.77 (avg 12.00) |
-> | `gl` | 2.41 / 2.58 (max 7.33) | 2.42 / 2.59 (max 7.27) | 2.02 / 2.15 | 0.02 / 0.03 | 11.76 / 11.77 (avg 11.76) |
+> | `vulkan` *(before rev counter)* | 3.13 / 3.77 (max 8.01) | 3.18 / 3.80 (max 8.01) | 2.62 / 3.02 | 0.02 | 11.76 / 11.77 (avg 12.00) |
+> | `vulkan` *(after rev counter)* | **0.45 / 0.64** (max 5.28) | **0.45 / 0.64** | **0.0048 / 0.0068** | 0.03 | 11.78 / 35.56 |
+> | `gl` *(before rev counter)* | 2.41 / 2.58 (max 7.33) | 2.42 / 2.59 (max 7.27) | 2.02 / 2.15 | 0.02 | 11.76 / 11.77 (avg 11.76) |
+> | `gl` *(after rev counter)* | **0.36 / 0.43** (max 5.25) | **0.36 / 0.43** | **0.0020 / 0.0042** | 0.02 | 11.76 / 11.77 |
 >
-> Note: The earlier `~1.2 ms/frame` Python breakdown omitted `SpatialGrid.ensure_indexed()`, which builds a 10-field signature across all 10,000 shapes every frame (~83% of `do_snapshot()` CPU time). Do not force a global `GSK_RENDERER` override until tested across additional Linux GPUs/drivers (Intel, NVIDIA, AMD).
+> Note: Replacing the per-frame 10-field signature in `SpatialGrid.ensure_indexed()` with `(document.uid, document.revision)` eliminated ~83% of `do_snapshot()` CPU time on steady pan frames. Do not force a global `GSK_RENDERER` override until tested across additional Linux GPUs/drivers (Intel, NVIDIA, AMD).
 
 ### How to Capture These Metrics
 1. **Launch with GSK renderer & Inspector logging enabled:**

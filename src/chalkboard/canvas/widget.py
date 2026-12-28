@@ -460,6 +460,7 @@ class ChalkboardCanvas(Gtk.Widget):
             shape = self.document.get_shape(self._bend_shape_id)
             if shape is not None:
                 shape.curve_offset = self._bend_initial_offset
+                self.document.bump_revision()
             self._bend_shape_id = None
             self._bend_started = False
         elif interaction == 'endpoint' and self._endpoint_shape_id:
@@ -468,6 +469,8 @@ class ChalkboardCanvas(Gtk.Widget):
                 if shape is not None:
                     for key, val in fields.items():
                         setattr(shape, key, val)
+            if self._endpoint_before:
+                self.document.bump_revision()
             self._endpoint_shape_id = None
             self._endpoint_which = None
             self._endpoint_before.clear()
@@ -496,6 +499,7 @@ class ChalkboardCanvas(Gtk.Widget):
                         if sid == self._resize_shape_id and self._resize_initial_font_size is not None:
                             shape.font_size = self._resize_initial_font_size
                 self.document.update_bindings(set(self._transform_before.keys()))
+                self.document.bump_revision()
             self._transform_before.clear()
             self._move_origins.clear()
             self._resize_handle = None
@@ -558,6 +562,7 @@ class ChalkboardCanvas(Gtk.Widget):
         if abs(target_h - shape.height) > 0.5:
             shape.height = target_h
             self.document.update_bindings({shape.id})
+            self.document.bump_revision()
             self.queue_draw()
             return True
         return False
@@ -1514,6 +1519,7 @@ class ChalkboardCanvas(Gtk.Widget):
                     self._snap_guides = guides
 
             self.document.update_bindings(moving_ids)
+            self.document.bump_revision()
             self.queue_draw()
         elif self._interaction == 'resize' and self._resize_shape_id and self._resize_handle:
             shape = self.document.get_shape(self._resize_shape_id)
@@ -1572,6 +1578,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 else:
                     set_shape_bounds(shape, new_bounds)
                 self.document.update_bindings({shape.id})
+                self.document.bump_revision()
                 self.queue_draw()
         elif self._interaction == 'rotate' and self._rotate_shape_id:
             shape = self.document.get_shape(self._rotate_shape_id)
@@ -1582,6 +1589,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 if shift:
                     rotation = round(rotation / ROTATE_SNAP_RAD) * ROTATE_SNAP_RAD
                 shape.rotation = rotation
+                self.document.bump_revision()
                 self.queue_draw()
         elif self._interaction == 'endpoint' and self._endpoint_shape_id and self._endpoint_which:
             shape = self.document.get_shape(self._endpoint_shape_id)
@@ -1650,6 +1658,7 @@ class ChalkboardCanvas(Gtk.Widget):
                         if shift:
                             dx, dy = constrain_angle_delta(dx, dy)
                         shape.width, shape.height = dx, dy
+                self.document.bump_revision()
                 self.queue_draw()
         elif self._interaction == 'bend' and self._bend_shape_id:
             if not self._bend_started:
@@ -1669,6 +1678,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 )
                 # Snap near zero so straightening an arrow feels effortless
                 shape.curve_offset = 0.0 if abs(offset) < 8.0 else offset
+                self.document.bump_revision()
                 self.queue_draw()
         elif self._interaction == 'marquee':
             rect = normalize_rect(sx, sy, wx, wy)
@@ -1748,6 +1758,7 @@ class ChalkboardCanvas(Gtk.Widget):
             if shape is not None and shape.curve_offset != self._bend_initial_offset:
                 final_offset = shape.curve_offset
                 shape.curve_offset = self._bend_initial_offset
+                self.document.bump_revision()
                 self.history.execute(
                     ChangeCurveCommand(shape.id, self._bend_initial_offset, final_offset),
                     self.document,
@@ -2039,7 +2050,11 @@ class ChalkboardCanvas(Gtk.Widget):
             selected_shapes = [s for s in shapes if s.id in sel_ids]
 
         if len(shapes) >= 64:
-            self._spatial_grid.ensure_indexed(shapes)
+            self._spatial_grid.ensure_indexed(
+                shapes,
+                revision=self.document.revision,
+                doc_key=self.document.uid,
+            )
             candidate_iter = (shapes[i] for i in self._spatial_grid.query_indices(visible))
         else:
             candidate_iter = iter(shapes)
