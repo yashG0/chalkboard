@@ -57,17 +57,23 @@
 
 ### Flatpak
 
+Requires the **GNOME 51 runtime** (`org.gnome.Platform/x86_64/51`). Note that the `Chalkboard-2.6.1-x86_64.flatpak` release bundle does **not** embed a `runtime-repo=` URL, so on a machine without Flathub configured, add Flathub and install the runtime first:
+
 ```bash
-# Reproducible release manifest:
+# If Flathub is not configured yet:
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.gnome.Platform//51
+
+# Install from the release bundle:
+flatpak install --user Chalkboard-2.6.1-x86_64.flatpak
+flatpak run me.yashgaurkar.Chalkboard
+
+# Or build from the reproducible release manifest:
 flatpak-builder --user --install --force-clean flatpak-build me.yashgaurkar.Chalkboard.json
 flatpak run me.yashgaurkar.Chalkboard
 
-# Local working tree (contributors):
+# Or build from your local working tree (contributors):
 flatpak-builder --user --install --force-clean flatpak-build build-aux/me.yashgaurkar.Chalkboard.local.json
-
-# Or from a release bundle:
-flatpak install --user Chalkboard-2.6.1-x86_64.flatpak
-flatpak run me.yashgaurkar.Chalkboard
 ```
 
 ### Debian / Ubuntu / Linux Mint (`.deb`)
