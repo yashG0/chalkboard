@@ -1,5 +1,16 @@
 # Chalkboard Release Notes
 
+## v2.6.5 — New App Icon & Cross-Platform Icon Packaging (2026-12-28)
+
+Replaces the application icon across Linux, Windows, and macOS with the new three-chalk emblem.
+
+### Changes
+- **New Colour & Symbolic SVGs:** Replaced `me.yashgaurkar.Chalkboard.svg` and `me.yashgaurkar.Chalkboard-symbolic.svg` at their existing hicolor paths.
+- **Windows & macOS Icons:** Generated multi-size `packaging/windows/chalkboard.ico` (`16`–`256` px) and `packaging/macos/Chalkboard.icns` (`16`–`1024` px) from the new colour SVG, and wired them into `build-windows.sh`, `chalkboard.iss` (installer, shortcuts, and `.chalk` file icon), and `build-macos.sh`.
+- **Refreshed About Screenshot:** Updated `data/screenshots/about-dark.png` to show `v2.6.5` with the new icon.
+
+---
+
 ## v2.6.4 — Distraction-Free Focus Mode Exit Icon (2026-12-28)
 
 Follow-up polish release refining Focus Mode's exit control.

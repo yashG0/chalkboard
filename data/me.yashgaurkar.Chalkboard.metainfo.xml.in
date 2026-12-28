@@ -47,6 +47,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.5" date="2026-12-28">
+      <description translate="no">
+        <p>Replaces the Chalkboard app icon across Linux, Windows, and macOS.</p>
+        <ul>
+          <li>Replaced colour and symbolic SVG app icons with the new three-chalk design</li>
+          <li>Generated and bundled Windows .ico and macOS .icns icons in installers and app bundles</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.4" date="2026-12-28">
       <description translate="no">
         <p>Refines Focus Mode's exit control to be more distraction-free.</p>

@@ -51,7 +51,8 @@ else
   echo "WARNING: dylibbundler not installed; resulting .app requires Homebrew on the host." >&2
 fi
 
-# Licenses
+# App icon & licenses
+cp "$ROOT/packaging/macos/Chalkboard.icns" "$APP/Contents/Resources/Chalkboard.icns"
 cp "$ROOT/COPYING" "$APP/Contents/Resources/licenses/CHALKBOARD-GPL-3.0.txt"
 cp "$ROOT/data/fonts/OFL.txt" "$APP/Contents/Resources/licenses/SHANTELL-SANS-OFL.txt"
 cp "$ROOT/packaging/THIRD_PARTY_LICENSES.md" "$APP/Contents/Resources/licenses/"

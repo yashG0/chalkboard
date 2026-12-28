@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.6.4
+Version:        2.6.5
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,6 +65,10 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Mon Dec 28 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.5-1
+- Replace colour and symbolic app icons with the new three-chalk emblem
+- Add generated Windows .ico and macOS .icns icons to packaging scripts
+
 * Mon Dec 28 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.4-1
 - Replace Focus Mode top text pill with subtle edge-reveal circular icon button
 - Add 2s minimum hold on enter/edge touch and restrict trigger to top edge

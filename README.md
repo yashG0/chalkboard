@@ -18,9 +18,9 @@
 |---|---|
 | ![Chalkboard v2.6.2 dark theme with Backend Services frame, shapes, Database cylinder, and labeled arrows](data/screenshots/canvas-dark.png) | ![Chalkboard v2.6.2 light theme with adaptive ink and floating toolbar](data/screenshots/canvas-light.png) |
 
-| Style Inspector | About Chalkboard 2.6.2 |
+| Style Inspector | About Chalkboard 2.6.5 |
 |---|---|
-| ![Chalkboard collapsible Style Inspector in light mode](data/screenshots/inspector-light.png) | ![About Chalkboard 2.6.2 dialog](data/screenshots/about-dark.png) |
+| ![Chalkboard collapsible Style Inspector in light mode](data/screenshots/inspector-light.png) | ![About Chalkboard 2.6.5 dialog with the new three-chalk icon](data/screenshots/about-dark.png) |
 
 ## Features
 
@@ -57,11 +57,11 @@
 
 ### Flatpak
 
-Requires the **GNOME 51 runtime** (`org.gnome.Platform/x86_64/51`). The `Chalkboard-2.6.4-x86_64.flatpak` release bundle embeds a `runtime-repo=` reference pointing to Flathub (`https://dl.flathub.org/repo/flathub.flatpakrepo`), so Flatpak can pull the runtime automatically on most systems.
+Requires the **GNOME 51 runtime** (`org.gnome.Platform/x86_64/51`). The `Chalkboard-2.6.5-x86_64.flatpak` release bundle embeds a `runtime-repo=` reference pointing to Flathub (`https://dl.flathub.org/repo/flathub.flatpakrepo`), so Flatpak can pull the runtime automatically on most systems.
 
 ```bash
 # Install from the release bundle:
-flatpak install --user Chalkboard-2.6.4-x86_64.flatpak
+flatpak install --user Chalkboard-2.6.5-x86_64.flatpak
 flatpak run me.yashgaurkar.Chalkboard
 
 # If the install fails (Flathub not configured automatically):
@@ -79,13 +79,13 @@ flatpak-builder --user --install --force-clean flatpak-build build-aux/me.yashga
 ### Debian / Ubuntu / Linux Mint (`.deb`)
 
 ```bash
-sudo apt install ./chalkboard_2.6.4_all.deb
+sudo apt install ./chalkboard_2.6.5_all.deb
 ```
 
 ### AppImage
 
 ```bash
-./Chalkboard-2.6.4-x86_64.AppImage
+./Chalkboard-2.6.5-x86_64.AppImage
 ```
 
 *(Uses the host system's Python 3, GTK 4, Libadwaita, Cairo, and Pango libraries. For a fully self-contained package, use Flatpak.)*

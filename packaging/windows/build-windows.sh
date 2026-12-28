@@ -50,6 +50,7 @@ fi
 cp "$PREFIX/bin/"*.dll "$OUT/bin/"
 
 # Bundle icons and licenses required for redistribution
+cp "$ROOT/packaging/windows/chalkboard.ico" "$OUT/chalkboard.ico"
 cp "$ROOT/COPYING" "$OUT/licenses/CHALKBOARD-GPL-3.0.txt"
 cp "$ROOT/data/fonts/OFL.txt" "$OUT/licenses/SHANTELL-SANS-OFL.txt"
 cp "$ROOT/packaging/THIRD_PARTY_LICENSES.md" "$OUT/licenses/"
