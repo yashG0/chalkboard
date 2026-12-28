@@ -47,6 +47,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.4" date="2026-12-28">
+      <description translate="no">
+        <p>Refines Focus Mode's exit control to be more distraction-free.</p>
+        <ul>
+          <li>Replaced the wide top Exit Focus Mode text pill with a compact translucent circular icon button</li>
+          <li>Restricted reveal trigger to touching the very top edge and added a 2-second minimum hold</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.3" date="2026-12-28">
       <description translate="no">
         <p>Adds native Focus Mode, F11 fullscreen, and fixes several UI and state glitches.</p>

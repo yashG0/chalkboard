@@ -263,14 +263,12 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
-            release_notes_version='2.6.3',
+            release_notes_version='2.6.4',
             release_notes=(
-                '<p>Native Focus Mode, F11 fullscreen, and several UI polish fixes.</p>'
+                '<p>Makes Focus Mode even less distracting.</p>'
                 '<ul>'
-                '<li>Added distraction-free Focus Mode (<code>Ctrl+Shift+F</code>) using <code>AdwToolbarView</code> with a top-edge hover Exit Focus Mode pill.</li>'
-                '<li>Added <code>F11</code> fullscreen, headerbar Focus Mode toggle, View menu entries, and updated shortcuts dialog.</li>'
-                '<li>Lifted toast notifications above the bottom floating toolbar in normal mode.</li>'
-                '<li>Fixed inspector button initial state, compact-layout status pill leak in Focus Mode, stale autosave retry timers, and platform-aware shortcut tooltips.</li>'
+                '<li>Replaced the top Exit Focus Mode text pill with a small, translucent circular icon button.</li>'
+                '<li>Only reveals when your cursor touches the very top edge, and stays visible for at least 2 seconds.</li>'
                 '</ul>'
             ),
             translator_credits=_('translator-credits'),

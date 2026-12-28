@@ -1,5 +1,15 @@
 # Chalkboard Release Notes
 
+## v2.6.4 — Distraction-Free Focus Mode Exit Icon (2026-12-28)
+
+Follow-up polish release refining Focus Mode's exit control.
+
+### Changes
+- **Icon-Only Exit Control:** Replaced the wide `"Exit Focus Mode"` top text pill with a compact, translucent `32×32` circular `view-restore-symbolic` button (`opacity: 0.72`, `1.0` on hover, accessible label + tooltip).
+- **Edge-Only Trigger & 2s Hold:** Narrowed the hover reveal trigger from `y <= 32px` to touching the very top edge (`y <= 10px`, hides past `y > 56px`), and holds the icon visible for at least 2 seconds after entering Focus Mode or touching the edge (stays open while hovered).
+
+---
+
 ## v2.6.3 — Native Focus Mode, Fullscreen & UI Polish (2026-12-28)
 
 Adds distraction-free Focus Mode matching standard GNOME/Libadwaita apps, `F11` fullscreen, and fixes several UI/state glitches.
