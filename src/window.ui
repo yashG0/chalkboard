@@ -9,7 +9,7 @@
     <property name="width-request">520</property>
     <property name="height-request">420</property>
     <property name="content">
-      <object class="AdwToolbarView">
+      <object class="AdwToolbarView" id="toolbar_view">
         <child type="top">
           <object class="AdwHeaderBar">
             <child type="start">
@@ -30,7 +30,7 @@
               <object class="GtkToggleButton" id="inspector_button">
                 <property name="icon-name">document-properties-symbolic</property>
                 <property name="tooltip-text" translatable="yes">Style Inspector</property>
-                <property name="active">True</property>
+                <property name="active">False</property>
               </object>
             </child>
             <child type="end">
@@ -39,6 +39,14 @@
                 <property name="icon-name">open-menu-symbolic</property>
                 <property name="tooltip-text" translatable="yes">Main Menu</property>
                 <property name="menu-model">primary_menu</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkToggleButton" id="focus_mode_button">
+                <property name="icon-name">view-fullscreen-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Focus Mode (Ctrl+Shift+F)</property>
+                <property name="action-name">win.focus-mode</property>
+                <property name="active">False</property>
               </object>
             </child>
             <child type="end">
@@ -96,6 +104,16 @@
       <item>
         <attribute name="label" translatable="yes">Copy Selection as _SVG</attribute>
         <attribute name="action">win.copy-selection-svg</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Focus Mode</attribute>
+        <attribute name="action">win.focus-mode</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">F_ullscreen</attribute>
+        <attribute name="action">win.fullscreen</attribute>
       </item>
     </section>
     <section>

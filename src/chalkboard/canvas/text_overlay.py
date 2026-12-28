@@ -152,7 +152,10 @@ class TextEditorOverlay:
             f'font-size: {font_px:.2f}pt; '
             f'}}'
         )
-        self._css_provider.load_from_data(css.encode('utf-8'))
+        if hasattr(self._css_provider, 'load_from_string'):
+            self._css_provider.load_from_string(css)
+        else:
+            self._css_provider.load_from_data(css.encode('utf-8'))
 
     def get_current_text(self) -> str:
         """Return the current text inside the active editor (empty if closed)."""

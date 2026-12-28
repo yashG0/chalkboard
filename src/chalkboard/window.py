@@ -58,11 +58,13 @@ AUTOSAVE_RETRY_SECONDS = 2
 class ChalkboardWindow(Adw.ApplicationWindow):
     __gtype_name__ = 'ChalkboardWindow'
 
+    toolbar_view = Gtk.Template.Child()
     toast_overlay = Gtk.Template.Child()
     canvas_overlay = Gtk.Template.Child()
     undo_button = Gtk.Template.Child()
     redo_button = Gtk.Template.Child()
     inspector_button = Gtk.Template.Child()
+    focus_mode_button = Gtk.Template.Child()
     tool_lock_button = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
@@ -97,6 +99,18 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._centered = False
         self._suppress_initial_center = False
 
+        self._focus_mode = False
+        self._compact_layout = False
+        self.toast_overlay.add_css_class('chalkboard-toolbar-visible')
+        self._focus_exit_revealer = self._build_focus_exit_overlay()
+        self.canvas_overlay.add_overlay(self._focus_exit_revealer)
+
+        focus_motion = Gtk.EventControllerMotion.new()
+        focus_motion.connect('enter', self._on_overlay_pointer_motion)
+        focus_motion.connect('motion', self._on_overlay_pointer_motion)
+        focus_motion.connect('leave', self._on_overlay_pointer_leave)
+        self.canvas_overlay.add_controller(focus_motion)
+
         self._setup_actions()
 
         self.canvas.connect('camera-changed', self._on_camera_changed)
@@ -107,7 +121,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
         self.canvas.connect('text-options-changed', lambda *_: self._on_text_options_changed())
         self.canvas.connect('canvas-blank-clicked', lambda *_: self._hide_inspector())
-        self.canvas.connect('escape-pressed', lambda *_: self._hide_inspector())
+        self.canvas.connect('escape-pressed', lambda *_: self._on_escape_pressed())
         insp_key = Gtk.EventControllerKey.new()
         insp_key.connect('key-pressed', self._on_inspector_key_pressed)
         self._inspector.add_controller(insp_key)
@@ -140,10 +154,91 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         bp.connect('unapply', lambda *_: self._set_compact_layout(False))
         self.add_breakpoint(bp)
 
+    def _build_focus_exit_overlay(self) -> Gtk.Revealer:
+        revealer = Gtk.Revealer()
+        revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        revealer.set_transition_duration(160)
+        revealer.set_halign(Gtk.Align.CENTER)
+        revealer.set_valign(Gtk.Align.START)
+        revealer.set_margin_top(12)
+        revealer.set_reveal_child(False)
+        revealer.set_visible(False)
+
+        btn = Gtk.Button()
+        btn.add_css_class('chalkboard-dock')
+        btn.add_css_class('chalkboard-focus-exit')
+        btn.set_focus_on_click(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box.append(Gtk.Image.new_from_icon_name('view-restore-symbolic'))
+        box.append(Gtk.Label(label='Exit Focus Mode'))
+        btn.set_child(box)
+        btn.set_tooltip_text(
+            f"Exit Focus Mode ({format_shortcut('F', shift=True)} / Esc)"
+        )
+        btn.connect('clicked', lambda *_: self.set_focus_mode(False))
+        revealer.set_child(btn)
+        return revealer
+
+    def _on_overlay_pointer_motion(self, _ctrl, _x: float, y: float) -> None:
+        if not self._focus_mode:
+            return
+        if y <= 32.0:
+            if self.canvas._interaction is not None:
+                return
+            self._focus_exit_revealer.set_visible(True)
+            self._focus_exit_revealer.set_reveal_child(True)
+        elif y > 72.0:
+            self._focus_exit_revealer.set_reveal_child(False)
+
+    def _on_overlay_pointer_leave(self, _ctrl) -> None:
+        if self._focus_mode:
+            self._focus_exit_revealer.set_reveal_child(False)
+
+    def set_focus_mode(self, enabled: bool) -> None:
+        """Toggle distraction-free Focus Mode using native AdwToolbarView chrome hiding."""
+        enabled = bool(enabled)
+        if self._focus_mode == enabled:
+            return
+        self._focus_mode = enabled
+
+        action = self.lookup_action('focus-mode')
+        if action is not None:
+            state = action.get_state()
+            if state is None or state.get_boolean() != enabled:
+                action.set_state(GLib.Variant.new_boolean(enabled))
+
+        self.toolbar_view.set_reveal_top_bars(not enabled)
+        self.toolbar_view.set_extend_content_to_top_edge(enabled)
+
+        self._toolbar.set_visible(not enabled)
+        self._zoom_bar.set_visible(not enabled)
+        self._status_pill.set_visible((not enabled) and (not self._compact_layout))
+        self._update_inspector_visibility()
+
+        if enabled:
+            self.toast_overlay.remove_css_class('chalkboard-toolbar-visible')
+            self._focus_exit_revealer.set_visible(True)
+            self._focus_exit_revealer.set_reveal_child(False)
+            self.show_toast(
+                f"Focus Mode — press Esc or {format_shortcut('F', shift=True)} to exit"
+            )
+            self.canvas.grab_focus()
+        else:
+            self.toast_overlay.add_css_class('chalkboard-toolbar-visible')
+            self._focus_exit_revealer.set_reveal_child(False)
+            self._focus_exit_revealer.set_visible(False)
+
+    def _on_escape_pressed(self) -> None:
+        if self._inspector.get_visible():
+            self._hide_inspector()
+        elif self._focus_mode:
+            self.set_focus_mode(False)
+
     def _set_compact_layout(self, compact: bool) -> None:
+        self._compact_layout = compact
         self._zoom_bar.set_margin_bottom(72 if compact else 14)
         self._inspector.set_bottom_reserve(128 if compact else 74)
-        self._status_pill.set_visible(not compact)
+        self._status_pill.set_visible((not compact) and (not self._focus_mode))
 
     def _reclamp_inspector(self) -> bool:
         self._inspector.reclamp_to_viewport()
@@ -165,6 +260,36 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._add_action('copy-selection-png', lambda *_: self._copy_as_png(selection_only=True))
         self._add_action('copy-selection-svg', lambda *_: self._copy_selection_svg())
 
+        focus_action = Gio.SimpleAction.new_stateful(
+            'focus-mode',
+            None,
+            GLib.Variant.new_boolean(False),
+        )
+        focus_action.connect(
+            'change-state',
+            lambda act, val: self.set_focus_mode(val.get_boolean()),
+        )
+        self.add_action(focus_action)
+
+        fs_action = Gio.SimpleAction.new_stateful(
+            'fullscreen',
+            None,
+            GLib.Variant.new_boolean(False),
+        )
+        def _on_fullscreen(act, val):
+            want = val.get_boolean()
+            act.set_state(GLib.Variant.new_boolean(want))
+            if want:
+                self.fullscreen()
+            else:
+                self.unfullscreen()
+        fs_action.connect('change-state', _on_fullscreen)
+        self.add_action(fs_action)
+        self.connect(
+            'notify::fullscreened',
+            lambda *_: fs_action.set_state(GLib.Variant.new_boolean(self.is_fullscreen())),
+        )
+
         app = self.get_application()
         if app is not None:
             app.set_accels_for_action('win.new', [primary_accel('n')])
@@ -172,8 +297,11 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             app.set_accels_for_action('win.save', [primary_accel('s')])
             app.set_accels_for_action('win.save-as', [primary_accel('s', shift=True)])
             app.set_accels_for_action('win.export', [primary_accel('e')])
+            app.set_accels_for_action('win.focus-mode', [primary_accel('f', shift=True)])
+            app.set_accels_for_action('win.fullscreen', ['F11'])
         self.undo_button.set_tooltip_text(f"Undo ({format_shortcut('Z')})")
         self.redo_button.set_tooltip_text(f"Redo ({format_shortcut('Z', shift=True)})")
+        self.focus_mode_button.set_tooltip_text(f"Focus Mode ({format_shortcut('F', shift=True)})")
 
     def _add_action(self, name: str, callback) -> None:
         action = Gio.SimpleAction.new(name, None)
@@ -209,6 +337,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         return False
 
     def _clear_all_recovery(self) -> None:
+        self._autosave_first_deferred = None
+        self._cancel_autosave_retry()
         with self._recovery_lock:
             self._recovery_gen += 1
             clear_chalk_recovery()
@@ -380,7 +510,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     def _update_inspector_visibility(self) -> None:
         natural_has_content = self._inspector.has_content
-        show = natural_has_content and not self._inspector_user_hidden
+        show = natural_has_content and not self._inspector_user_hidden and not self._focus_mode
         self._inspector.set_visible(show)
         if self.inspector_button.get_active() != show:
             self._syncing_inspector_btn = True
@@ -561,6 +691,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.clear_render_cache()
         self._current_path = path
         self._dirty = dirty
+        self._autosave_first_deferred = None
+        self._cancel_autosave_retry()
         self.undo_button.set_sensitive(False)
         self.redo_button.set_sensitive(False)
         self.canvas.emit('camera-changed')

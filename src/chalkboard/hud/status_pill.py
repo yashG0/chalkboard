@@ -6,6 +6,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 
+from ..platform import format_shortcut
+
 
 class StatusPill(Gtk.Button):
     """Subtle bottom-right pill showing canvas shape count or selection count."""
@@ -42,13 +44,13 @@ class StatusPill(Gtk.Button):
         if sel > 0:
             self._label.set_label(f'{sel} selected')
             self.add_css_class('is-selection')
-            self.set_tooltip_text('Zoom to selection (Ctrl+2)')
+            self.set_tooltip_text(f"Zoom to selection ({format_shortcut('2')})")
             self.set_sensitive(True)
         elif total > 0:
             noun = 'object' if total == 1 else 'objects'
             self._label.set_label(f'{total} {noun}')
             self.remove_css_class('is-selection')
-            self.set_tooltip_text('Zoom to fit all objects (Ctrl+1)')
+            self.set_tooltip_text(f"Zoom to fit all objects ({format_shortcut('1')})")
             self.set_sensitive(True)
         else:
             self._label.set_label('Empty')

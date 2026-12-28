@@ -61,8 +61,7 @@ class ChalkboardApplication(Adw.Application):
                     icon_theme = Gtk.IconTheme.get_for_display(display)
                     icon_theme.add_search_path(icons_dir)
             css = Gtk.CssProvider()
-            css.load_from_data(
-                b"""
+            css_text = """
                 .chalkboard-dock {
                     background-color: color-mix(in srgb, var(--card-bg-color) 92%, transparent);
                     color: var(--card-fg-color);
@@ -70,6 +69,15 @@ class ChalkboardApplication(Adw.Application):
                     border-radius: 14px;
                     padding: 4px;
                     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20), 0 1px 3px rgba(0, 0, 0, 0.12);
+                }
+                .chalkboard-focus-exit {
+                    border-radius: 999px;
+                    padding: 6px 14px;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                }
+                toastoverlay.chalkboard-toolbar-visible toast {
+                    margin-bottom: 66px;
                 }
                 .chalkboard-toolbar-scroll {
                     background: transparent;
@@ -206,7 +214,10 @@ class ChalkboardApplication(Adw.Application):
                     opacity: 0.45;
                 }
                 """
-            )
+            if hasattr(css, 'load_from_string'):
+                css.load_from_string(css_text)
+            else:
+                css.load_from_data(css_text.encode('utf-8'))
             Gtk.StyleContext.add_provider_for_display(
                 display,
                 css,
