@@ -161,10 +161,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _build_focus_exit_overlay(self) -> Gtk.Revealer:
         revealer = Gtk.Revealer()
         revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
-        revealer.set_transition_duration(160)
+        revealer.set_transition_duration(150)
         revealer.set_halign(Gtk.Align.CENTER)
         revealer.set_valign(Gtk.Align.START)
-        revealer.set_margin_top(12)
+        revealer.set_margin_top(8)
         revealer.set_reveal_child(False)
         revealer.set_visible(False)
 
@@ -172,13 +172,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         btn.add_css_class('chalkboard-dock')
         btn.add_css_class('chalkboard-focus-exit')
         btn.set_focus_on_click(False)
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        box.append(Gtk.Image.new_from_icon_name('view-restore-symbolic'))
-        box.append(Gtk.Label(label='Exit Focus Mode'))
-        btn.set_child(box)
-        btn.set_tooltip_text(
-            f"Exit Focus Mode ({format_shortcut('F', shift=True)} / Esc)"
-        )
+        btn.set_icon_name('view-restore-symbolic')
+        tip = f"Exit Focus Mode ({format_shortcut('F', shift=True)} / Esc)"
+        btn.set_tooltip_text(tip)
+        btn.update_property([Gtk.AccessibleProperty.LABEL], ['Exit Focus Mode'])
         btn.connect('clicked', lambda *_: self.set_focus_mode(False))
         revealer.set_child(btn)
         return revealer
@@ -213,12 +210,12 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _on_overlay_pointer_motion(self, _ctrl, _x: float, y: float) -> None:
         if not self._focus_mode:
             return
-        if y <= 32.0:
+        if y <= 10.0:
             self._focus_pointer_in_top = True
             if self.canvas._interaction is not None:
                 return
             self._reveal_focus_exit()
-        elif y > 72.0:
+        elif y > 56.0:
             self._focus_pointer_in_top = False
             if time.monotonic() >= self._focus_exit_hold_until:
                 self._cancel_focus_exit_hide()

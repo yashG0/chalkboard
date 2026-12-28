@@ -87,22 +87,34 @@ try:
     assert not win.toast_overlay.has_css_class('chalkboard-toolbar-visible')
     win.canvas._interaction = None
 
-    # Hover near top edge reveals pill and holds for 2 s even if mouse moves away
-    win._on_overlay_pointer_motion(None, 200.0, 10.0)
-    assert win._focus_exit_revealer.get_reveal_child()
-    win._on_overlay_pointer_motion(None, 200.0, 180.0)
-    assert win._focus_exit_revealer.get_reveal_child(), 'Pill must stay visible during 2 s hold'
-    # Still stays open if pointer remains in top zone when hold ends
-    win._on_overlay_pointer_motion(None, 200.0, 8.0)
+    # Icon-only exit button (no wide text label)
+    exit_btn = win._focus_exit_revealer.get_child()
+    assert exit_btn.get_icon_name() == 'view-restore-symbolic'
+    assert exit_btn.get_label() in (None, '')
+
+    # Hovering near top canvas area (y=24) must NOT trigger the exit icon; only touching edge (y<=10)
     win._focus_exit_hold_until = 0.0
     win._on_focus_exit_hide_timeout()
-    assert win._focus_exit_revealer.get_reveal_child(), 'Pill must stay visible while hovered'
+    assert not win._focus_exit_revealer.get_reveal_child()
+    win._on_overlay_pointer_motion(None, 200.0, 24.0)
+    assert not win._focus_exit_revealer.get_reveal_child(), 'Must not pop up until pointer touches top edge'
+
+    # Touching top edge reveals icon button and holds for 2 s even if mouse moves away
+    win._on_overlay_pointer_motion(None, 200.0, 4.0)
+    assert win._focus_exit_revealer.get_reveal_child()
+    win._on_overlay_pointer_motion(None, 200.0, 180.0)
+    assert win._focus_exit_revealer.get_reveal_child(), 'Icon must stay visible during 2 s hold'
+    # Still stays open if pointer remains at top edge when hold ends
+    win._on_overlay_pointer_motion(None, 200.0, 4.0)
+    win._focus_exit_hold_until = 0.0
+    win._on_focus_exit_hide_timeout()
+    assert win._focus_exit_revealer.get_reveal_child(), 'Icon must stay visible while hovered'
     # Moving away after hold has ended hides it immediately
     win._on_overlay_pointer_motion(None, 200.0, 180.0)
     assert not win._focus_exit_revealer.get_reveal_child()
     assert not win.toast_overlay.has_css_class('chalkboard-toolbar-visible')
     # Leaving after hold has ended hides it immediately
-    win._on_overlay_pointer_motion(None, 200.0, 8.0)
+    win._on_overlay_pointer_motion(None, 200.0, 4.0)
     win._focus_exit_hold_until = 0.0
     win._on_overlay_pointer_leave(None)
     assert not win._focus_exit_revealer.get_reveal_child()

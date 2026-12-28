@@ -72,9 +72,15 @@ class ChalkboardApplication(Adw.Application):
                 }
                 .chalkboard-focus-exit {
                     border-radius: 999px;
-                    padding: 6px 14px;
-                    font-size: 12.5px;
-                    font-weight: 600;
+                    min-width: 32px;
+                    min-height: 32px;
+                    padding: 0;
+                    opacity: 0.72;
+                    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.10);
+                    transition: opacity 150ms ease, background-color 150ms ease;
+                }
+                .chalkboard-focus-exit:hover {
+                    opacity: 1.0;
                 }
                 toastoverlay.chalkboard-toolbar-visible toast {
                     margin-bottom: 66px;
