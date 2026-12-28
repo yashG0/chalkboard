@@ -52,6 +52,7 @@ _log = logging.getLogger(__name__)
 AUTOSAVE_INTERVAL_SECONDS = 30
 AUTOSAVE_MAX_DEFER_SECONDS = 60
 AUTOSAVE_RETRY_SECONDS = 2
+FOCUS_EXIT_HOLD_SECONDS = 2.0
 
 
 @Gtk.Template(resource_path='/me/yashgaurkar/Chalkboard/window.ui')
@@ -101,6 +102,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self._focus_mode = False
         self._compact_layout = False
+        self._focus_exit_hide_id = 0
+        self._focus_exit_hold_until = 0.0
+        self._focus_pointer_in_top = False
         self.toast_overlay.add_css_class('chalkboard-toolbar-visible')
         self._focus_exit_revealer = self._build_focus_exit_overlay()
         self.canvas_overlay.add_overlay(self._focus_exit_revealer)
@@ -179,20 +183,58 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         revealer.set_child(btn)
         return revealer
 
+    def _cancel_focus_exit_hide(self) -> None:
+        if self._focus_exit_hide_id:
+            GLib.source_remove(self._focus_exit_hide_id)
+            self._focus_exit_hide_id = 0
+
+    def _schedule_focus_exit_hide(self) -> None:
+        self._cancel_focus_exit_hide()
+        remaining = self._focus_exit_hold_until - time.monotonic()
+        delay_ms = max(50, int(remaining * 1000))
+        self._focus_exit_hide_id = GLib.timeout_add(delay_ms, self._on_focus_exit_hide_timeout)
+
+    def _on_focus_exit_hide_timeout(self) -> bool:
+        self._focus_exit_hide_id = 0
+        if not self._focus_mode:
+            return False
+        if not self._focus_pointer_in_top:
+            self._focus_exit_revealer.set_reveal_child(False)
+        return False
+
+    def _reveal_focus_exit(self, hold_seconds: float = FOCUS_EXIT_HOLD_SECONDS) -> None:
+        self._focus_exit_revealer.set_visible(True)
+        self._focus_exit_revealer.set_reveal_child(True)
+        target = time.monotonic() + hold_seconds
+        if target > self._focus_exit_hold_until:
+            self._focus_exit_hold_until = target
+        self._schedule_focus_exit_hide()
+
     def _on_overlay_pointer_motion(self, _ctrl, _x: float, y: float) -> None:
         if not self._focus_mode:
             return
         if y <= 32.0:
+            self._focus_pointer_in_top = True
             if self.canvas._interaction is not None:
                 return
-            self._focus_exit_revealer.set_visible(True)
-            self._focus_exit_revealer.set_reveal_child(True)
+            self._reveal_focus_exit()
         elif y > 72.0:
-            self._focus_exit_revealer.set_reveal_child(False)
+            self._focus_pointer_in_top = False
+            if time.monotonic() >= self._focus_exit_hold_until:
+                self._cancel_focus_exit_hide()
+                self._focus_exit_revealer.set_reveal_child(False)
+            elif not self._focus_exit_hide_id:
+                self._schedule_focus_exit_hide()
 
     def _on_overlay_pointer_leave(self, _ctrl) -> None:
-        if self._focus_mode:
+        if not self._focus_mode:
+            return
+        self._focus_pointer_in_top = False
+        if time.monotonic() >= self._focus_exit_hold_until:
+            self._cancel_focus_exit_hide()
             self._focus_exit_revealer.set_reveal_child(False)
+        elif not self._focus_exit_hide_id:
+            self._schedule_focus_exit_hide()
 
     def set_focus_mode(self, enabled: bool) -> None:
         """Toggle distraction-free Focus Mode using native AdwToolbarView chrome hiding."""
@@ -217,13 +259,16 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         if enabled:
             self.toast_overlay.remove_css_class('chalkboard-toolbar-visible')
-            self._focus_exit_revealer.set_visible(True)
-            self._focus_exit_revealer.set_reveal_child(False)
+            self._focus_pointer_in_top = False
+            self._reveal_focus_exit(FOCUS_EXIT_HOLD_SECONDS)
             self.show_toast(
                 f"Focus Mode — press Esc or {format_shortcut('F', shift=True)} to exit"
             )
             self.canvas.grab_focus()
         else:
+            self._cancel_focus_exit_hide()
+            self._focus_exit_hold_until = 0.0
+            self._focus_pointer_in_top = False
             self.toast_overlay.add_css_class('chalkboard-toolbar-visible')
             self._focus_exit_revealer.set_reveal_child(False)
             self._focus_exit_revealer.set_visible(False)
@@ -929,6 +974,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _on_close_request(self, _window) -> bool:
         self._flush_text_editor()
         if self._allow_close or not self._dirty:
+            self._cancel_focus_exit_hide()
             self._cancel_autosave_retry()
             if self._autosave_id:
                 GLib.source_remove(self._autosave_id)
