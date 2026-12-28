@@ -72,9 +72,9 @@ jobs:
           name: meson-test-log
           path: builddir/meson-logs/testlog.txt
 
-  # Phase 0 spike jobs (temporary — report what builds/passes/fails on Windows & macOS)
-  spike-windows:
-    name: Spike — Windows (MSYS2 UCRT64)
+  # Cross-platform build and test matrix (Windows & macOS)
+  test-windows:
+    name: Build & Test — Windows (MSYS2 UCRT64)
     runs-on: windows-latest
     defaults:
       run:
@@ -124,8 +124,8 @@ jobs:
           name: meson-test-log-windows
           path: builddir/meson-logs/testlog.txt
 
-  spike-macos:
-    name: Spike — macOS (Homebrew)
+  test-macos:
+    name: Build & Test — macOS (Homebrew)
     runs-on: macos-latest
 
     steps:

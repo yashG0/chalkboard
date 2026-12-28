@@ -16,11 +16,11 @@
 
 | Dark Theme | Light Theme |
 |---|---|
-| ![Chalkboard v2.3.0 dark theme with rounded shapes, frame, and icon dock](data/screenshots/canvas-dark.png) | ![Chalkboard v2.3.0 light theme with rounded shapes, frame, and icon dock](data/screenshots/canvas-light.png) |
+| ![Chalkboard v2.6.1 dark theme with Backend Services frame, shapes, Database cylinder, and labeled arrows](data/screenshots/canvas-dark.png) | ![Chalkboard v2.6.1 light theme with adaptive ink and floating toolbar](data/screenshots/canvas-light.png) |
 
-| Style Inspector | About Chalkboard 2.3.0 |
+| Style Inspector | About Chalkboard 2.6.1 |
 |---|---|
-| ![Chalkboard repositionable and collapsible Style Inspector](data/screenshots/inspector-light.png) | ![About Chalkboard 2.3.0 dialog](data/screenshots/about-dark.png) |
+| ![Chalkboard collapsible Style Inspector in light mode](data/screenshots/inspector-light.png) | ![About Chalkboard 2.6.1 dialog](data/screenshots/about-dark.png) |
 
 ## Features
 

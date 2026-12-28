@@ -114,5 +114,5 @@ This writes and load-verifies:
    - **macOS:** System Settings → Displays (resolution, scale, refresh rate); Apple menu → About This Mac → System Report → Graphics/Displays (GPU); `GSK_DEBUG=renderer` output (GSK renderer).
 
 ## Known Documentation Drift
-- `README.md` updated for `Draw / Sans / Mono` and `Database (Cylinder)` (`B`). Screenshot captions still say `2.3.0` (matches the current image files).
+- `README.md` screenshots and captions updated to `v2.6.1` (along with `Draw / Sans / Mono` and `Database (Cylinder)` (`B`)).
 - `src/shortcuts-dialog.ui` updated in Phase 1 to include `Database (Cylinder)` (`b`) and `<Primary>` accelerators.
