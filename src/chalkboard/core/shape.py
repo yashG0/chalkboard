@@ -157,7 +157,7 @@ class Shape:
             rotation=self.rotation,
             z_index='' if new_id else self.z_index,
             curve_offset=self.curve_offset,
-            points=list(self.points),
+            points=[(p[0], p[1]) for p in self.points],
             pressures=list(self.pressures),
             is_highlighter=self.is_highlighter,
             text=self.text,
@@ -168,8 +168,16 @@ class Shape:
             end_arrow=self.end_arrow,
             start_binding=self.start_binding if not new_id else None,
             end_binding=self.end_binding if not new_id else None,
-            start_anchor=self.start_anchor if not new_id else None,
-            end_anchor=self.end_anchor if not new_id else None,
+            start_anchor=(
+                (self.start_anchor[0], self.start_anchor[1])
+                if (not new_id and self.start_anchor is not None)
+                else None
+            ),
+            end_anchor=(
+                (self.end_anchor[0], self.end_anchor[1])
+                if (not new_id and self.end_anchor is not None)
+                else None
+            ),
             group_id=None if new_id else self.group_id,
             locked=False if new_id else self.locked,
             asset_id=self.asset_id,

@@ -128,6 +128,14 @@ class Document:
         highest = max(s.z_index for s in self.shapes)
         return key_between(highest, None)
 
+    def clone(self) -> 'Document':
+        """Return an independent snapshot copy of this document and all its shapes."""
+        return Document(
+            name=self.name,
+            id=self.id,
+            shapes=[s.clone(new_id=False) for s in self.shapes],
+        )
+
     def apply(self, changes: list[Change]) -> list[Change]:
         """Apply a sequence of change records and return their inverse records.
 

@@ -4,10 +4,10 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import copy
 import logging
 from pathlib import Path
 import threading
+import time
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
@@ -21,7 +21,7 @@ from .core.interaction import (
     shape_text_font_size,
     shape_text_inner_rect,
 )
-from .core.shape import ShapeType
+from .core.shape import ShapeType, new_shape
 from .core.style import effective_text_align
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
@@ -50,6 +50,8 @@ from .platform import format_shortcut, primary_accel
 
 _log = logging.getLogger(__name__)
 AUTOSAVE_INTERVAL_SECONDS = 30
+AUTOSAVE_MAX_DEFER_SECONDS = 60
+AUTOSAVE_RETRY_SECONDS = 2
 
 
 @Gtk.Template(resource_path='/me/yashgaurkar/Chalkboard/window.ui')
@@ -125,6 +127,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
         self._recovery_lock = threading.Lock()
         self._recovery_gen = 0
+        self._autosave_first_deferred: float | None = None
+        self._autosave_retry_id = 0
         self._autosave_id = GLib.timeout_add_seconds(AUTOSAVE_INTERVAL_SECONDS, self._on_autosave)
         self._setup_responsive_layout()
         self._update_inspector_visibility()
@@ -243,11 +247,76 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         dialog.connect('response', _on_response)
         dialog.present(self)
 
+    def _cancel_autosave_retry(self) -> None:
+        if self._autosave_retry_id:
+            GLib.source_remove(self._autosave_retry_id)
+            self._autosave_retry_id = 0
+
+    def _on_autosave_retry(self) -> bool:
+        self._autosave_retry_id = 0
+        self._on_autosave()
+        return False
+
+    def _is_autosave_busy(self) -> bool:
+        return self.canvas._interaction is not None or self._text_editor.is_open
+
+    def _snapshot_for_autosave(self) -> Document:
+        """Clone document state explicitly and fold in any live uncommitted text edit."""
+        doc_snap = self.canvas.document.clone()
+        if self._text_editor.is_open and self._editing_target is not None:
+            shape_id, wx, wy = self._editing_target
+            live_text = self._text_editor.get_current_text()
+            if shape_id:
+                snap_shape = doc_snap.get_shape(shape_id)
+                if snap_shape is not None:
+                    snap_shape.text = live_text
+            elif live_text.strip():
+                doc_snap.add_shape(
+                    new_shape(
+                        ShapeType.TEXT,
+                        wx,
+                        wy,
+                        style=self.canvas.active_style,
+                        text=live_text,
+                        font_size=self.canvas.active_font_size,
+                        font_family=self.canvas.active_font_family,
+                        text_align=self.canvas.active_text_align,
+                    )
+                )
+        return doc_snap
+
     def _on_autosave(self) -> bool:
-        if not self._dirty:
+        has_live_edit = False
+        if self._text_editor.is_open and self._editing_target is not None:
+            edit_id = self._editing_target[0]
+            live_text = self._text_editor.get_current_text()
+            if edit_id:
+                target = self.canvas.document.get_shape(edit_id)
+                has_live_edit = target is not None and live_text != target.text
+            else:
+                has_live_edit = bool(live_text.strip())
+
+        if not self._dirty and not has_live_edit:
+            self._autosave_first_deferred = None
+            self._cancel_autosave_retry()
             return True
+
+        now = time.monotonic()
+        if self._is_autosave_busy():
+            if self._autosave_first_deferred is None:
+                self._autosave_first_deferred = now
+            if (now - self._autosave_first_deferred) < AUTOSAVE_MAX_DEFER_SECONDS:
+                if not self._autosave_retry_id:
+                    self._autosave_retry_id = GLib.timeout_add_seconds(
+                        AUTOSAVE_RETRY_SECONDS, self._on_autosave_retry
+                    )
+                return True
+
+        self._autosave_first_deferred = None
+        self._cancel_autosave_retry()
+
         # Snapshot immutable data on the GTK main thread; write & fsync off-thread
-        doc_snap = copy.deepcopy(self.canvas.document)
+        doc_snap = self._snapshot_for_autosave()
         cam = self.canvas.camera
         cam_snap = Camera(
             x=cam.x,
@@ -728,6 +797,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
     def _on_close_request(self, _window) -> bool:
         self._flush_text_editor()
         if self._allow_close or not self._dirty:
+            self._cancel_autosave_retry()
             if self._autosave_id:
                 GLib.source_remove(self._autosave_id)
                 self._autosave_id = 0
