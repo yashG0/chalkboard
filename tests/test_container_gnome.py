@@ -109,47 +109,53 @@ class TestChalkContainerAndImages(unittest.TestCase):
         events: list[str] = []
         real_fsync = os.fsync
         real_replace = os.replace
-        real_open = os.open
-        dir_fds: set[int] = set()
-
-        def tracking_open(path, flags, *args, **kwargs):
-            fd = real_open(path, flags, *args, **kwargs)
-            if Path(path) == target.parent:
-                dir_fds.add(fd)
-            return fd
 
         def tracking_fsync(fd):
-            events.append('fsync_dir' if fd in dir_fds else 'fsync_tmp')
+            events.append('fsync_tmp')
             return real_fsync(fd)
 
         def tracking_replace(src, dst):
             events.append('replace')
             return real_replace(src, dst)
 
+        def tracking_fsync_dir(directory):
+            self.assertEqual(directory, target.parent)
+            events.append('fsync_dir')
+
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / 'board.chalk'
             with (
-                mock.patch('chalkboard.io.container.os.name', 'posix'),
-                mock.patch('chalkboard.io.container.os.open', side_effect=tracking_open),
                 mock.patch('chalkboard.io.container.os.fsync', side_effect=tracking_fsync),
                 mock.patch('chalkboard.io.container.os.replace', side_effect=tracking_replace),
+                mock.patch('chalkboard.io.container._fsync_directory', side_effect=tracking_fsync_dir),
             ):
                 save_chalk(target, doc)
 
             self.assertEqual(events, ['fsync_tmp', 'replace', 'fsync_dir'])
             self.assertEqual(list(Path(tmp).glob('*.tmp')), [])
 
-    def test_save_chalk_skips_dir_fsync_on_windows(self):
-        from chalkboard.io.container import _fsync_directory
+    def test_fsync_directory_on_posix_and_skips_on_windows(self):
+        from chalkboard.io.json import fsync_directory
 
         with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
             with (
-                mock.patch('chalkboard.io.container.os.name', 'nt'),
-                mock.patch('chalkboard.io.container.os.open') as mock_open,
-                mock.patch('chalkboard.io.container.os.fsync') as mock_fsync,
+                mock.patch('chalkboard.io.json.os.name', 'posix'),
+                mock.patch('chalkboard.io.json.os.open', return_value=42) as mock_open,
+                mock.patch('chalkboard.io.json.os.fsync') as mock_fsync,
+                mock.patch('chalkboard.io.json.os.close') as mock_close,
             ):
-                _fsync_directory(Path(tmp))
+                fsync_directory(directory)
+            mock_open.assert_called_once()
+            mock_fsync.assert_called_once_with(42)
+            mock_close.assert_called_once_with(42)
 
+            with (
+                mock.patch('chalkboard.io.json.os.name', 'nt'),
+                mock.patch('chalkboard.io.json.os.open') as mock_open,
+                mock.patch('chalkboard.io.json.os.fsync') as mock_fsync,
+            ):
+                fsync_directory(directory)
             mock_open.assert_not_called()
             mock_fsync.assert_not_called()
 
