@@ -22,10 +22,11 @@ from .core.interaction import (
     shape_text_inner_rect,
 )
 from .core.shape import ShapeType, new_shape
-from .core.style import effective_text_align
+from .core.style import effective_text_align, resolve_swatch_color
 from .hud.export_dialog import show_export_dialog
 from .hud.inspector import PropertiesInspector
 from .hud.status_pill import StatusPill
+from .hud.table_editor import TableSchemaPanel
 from .hud.toolbar import FloatingToolbar
 from .hud.zoom_bar import ZoomBar
 from .io.container import (
@@ -91,6 +92,11 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             self._text_editor.get_current_text() if self._text_editor.is_open else None
         )
         self.canvas_overlay.add_overlay(self._inspector)
+        self._table_panel = TableSchemaPanel(
+            self.canvas,
+            on_changed=self._on_context_changed,
+        )
+        self.canvas_overlay.add_overlay(self._table_panel)
         self.inspector_button.connect('toggled', self._on_inspector_button_toggled)
 
         self._current_path: Path | None = None
@@ -123,8 +129,9 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self.canvas.connect('tool-lock-changed', self._on_canvas_tool_lock_changed)
         self.canvas.connect('history-changed', self._on_history_changed)
         self.canvas.connect('text-edit-requested', self._on_text_edit_requested)
+        self.canvas.connect('table-edit-requested', self._on_table_edit_requested)
         self.canvas.connect('text-options-changed', lambda *_: self._on_text_options_changed())
-        self.canvas.connect('canvas-blank-clicked', lambda *_: self._hide_inspector())
+        self.canvas.connect('canvas-blank-clicked', self._on_canvas_blank_clicked)
         self.canvas.connect('escape-pressed', lambda *_: self._on_escape_pressed())
         insp_key = Gtk.EventControllerKey.new()
         insp_key.connect('key-pressed', self._on_inspector_key_pressed)
@@ -280,6 +287,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         self._compact_layout = compact
         self._zoom_bar.set_margin_bottom(72 if compact else 14)
         self._inspector.set_bottom_reserve(128 if compact else 74)
+        self._table_panel.set_bottom_reserve(128 if compact else 74)
         self._status_pill.set_visible((not compact) and (not self._focus_mode))
 
     def _reclamp_inspector(self) -> bool:
@@ -525,6 +533,10 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             'changes-prevent-symbolic' if locked else 'changes-allow-symbolic'
         )
 
+    def _on_canvas_blank_clicked(self, *_args) -> None:
+        self._hide_inspector()
+        self._table_panel.set_visible(False)
+
     def _hide_inspector(self) -> None:
         if not self._inspector.get_visible() and self._inspector_user_hidden:
             return
@@ -554,6 +566,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         natural_has_content = self._inspector.has_content
         show = natural_has_content and not self._inspector_user_hidden and not self._focus_mode
         self._inspector.set_visible(show)
+        show_schema = self._table_panel.has_target and not self._focus_mode
+        self._table_panel.set_visible(show_schema)
         if self.inspector_button.get_active() != show:
             self._syncing_inspector_btn = True
             try:
@@ -563,7 +577,25 @@ class ChalkboardWindow(Adw.ApplicationWindow):
 
     def _on_context_changed(self) -> None:
         self._inspector.sync_from_selection(force_open=self._inspector_user_shown)
+        self._table_panel.sync_from_selection()
         self._update_inspector_visibility()
+
+    def _editor_text_style(self, shape_id: str, dark: bool) -> tuple[str | None, bool]:
+        """Return ``(text_color_hex, bold)`` matching how Cairo draws ``shape_id``."""
+        if not shape_id:
+            return None, False
+        shape = self.canvas.document.get_shape(shape_id)
+        if shape is None:
+            return None, False
+        if shape.type == ShapeType.NOTE:
+            # Sticky notes always render dark ink over their bright yellow body.
+            return '#242426', False
+        if shape.type == ShapeType.TABLE:
+            # Table headers always render bold in primary card text color.
+            return ('#f0f0f5' if dark else '#1f1f24'), True
+        if shape.type == ShapeType.FRAME:
+            return None, False
+        return resolve_swatch_color(shape.style.stroke, dark=dark), False
 
     def _on_history_changed(self, _canvas) -> None:
         self.undo_button.set_sensitive(self.canvas.history.can_undo)
@@ -605,6 +637,15 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                     box_w = max(140.0, (x2 - x1) * self.canvas.camera.zoom)
                     box_h = max(28.0, font_px * (96.0 / 72.0) * 1.8)
                     return sx, sy, box_w, box_h, font_px, 'sans', 'left', False
+                if shape.type == ShapeType.TABLE:
+                    from .core.shape import TABLE_HEADER_H
+
+                    x1, y1, x2, _y2 = shape.normalized_bounds()
+                    sx, sy = self.canvas.camera.world_to_screen(x1 + 12.0, y1)
+                    font_px = max(8.0, 13.0 * self.canvas.camera.zoom)
+                    box_w = max(100.0, (x2 - x1 - 24.0) * self.canvas.camera.zoom)
+                    box_h = max(28.0, TABLE_HEADER_H * self.canvas.camera.zoom)
+                    return sx, sy, box_w, box_h, font_px, font_family, 'left', True
                 if shape.type in (ShapeType.LINE, ShapeType.ARROW):
                     mx, my = arrow_midpoint(
                         shape.x,
@@ -618,20 +659,50 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                     box_w = max(160.0, 220.0 * self.canvas.camera.zoom)
                     box_h = max(36.0, font_px * (96.0 / 72.0) * 2.4)
                     return sx - box_w / 2.0, sy - box_h / 2.0, box_w, box_h, font_px, font_family, 'center', True
-                sx, sy = self.canvas.camera.world_to_screen(wx, wy)
+                # Standalone ShapeType.TEXT: keep natural width with breathing room (or wrapped width)
+                sx, sy = self.canvas.camera.world_to_screen(shape.x, shape.y)
                 font_px = max(8.0, font_size * self.canvas.camera.zoom)
-                return sx, sy, max(120.0, shape.width * self.canvas.camera.zoom), max(32.0, font_px * 1.8), font_px, font_family, align, False
+                live = self.canvas._live_edit_text
+                text_val = live if live is not None else shape.text
+                from .canvas.renderer import measure_text_shape_size
+
+                if self.canvas._editing_text_wrapped and shape.width > 0.0:
+                    tw, th = measure_text_shape_size(
+                        text_val or ' ',
+                        font_size,
+                        font_family,
+                        max_width=shape.width,
+                    )
+                    box_w = max(48.0, (tw + 8.0) * self.canvas.camera.zoom)
+                else:
+                    nat_w, th = measure_text_shape_size(text_val or ' ', font_size, font_family)
+                    avail_w = max(120.0, float(self.canvas.get_width()) - sx - 16.0)
+                    box_w = min(avail_w, max(64.0, (nat_w + 18.0) * self.canvas.camera.zoom))
+                box_h = max(32.0, (th + 8.0) * self.canvas.camera.zoom)
+                return sx, sy, box_w, box_h, font_px, font_family, align, False
         sx, sy = self.canvas.camera.world_to_screen(wx, wy)
         font_px = max(8.0, self.canvas.active_font_size * self.canvas.camera.zoom)
         font_family = self.canvas.active_font_family
         align = self.canvas.active_text_align or 'left'
-        return sx, sy, 180.0, max(32.0, font_px * 1.8), font_px, font_family, align, False
+        live = self.canvas._live_edit_text or ''
+        from .canvas.renderer import measure_text_shape_size
+
+        nat_w, nat_h = measure_text_shape_size(
+            live or ' ',
+            self.canvas.active_font_size,
+            font_family,
+        )
+        avail_w = max(120.0, float(self.canvas.get_width()) - sx - 16.0)
+        box_w = min(avail_w, max(64.0, (nat_w + 22.0) * self.canvas.camera.zoom))
+        box_h = max(32.0, (nat_h + 8.0) * self.canvas.camera.zoom)
+        return sx, sy, box_w, box_h, font_px, font_family, align, False
 
     def _on_text_options_changed(self) -> None:
         if self._text_editor.is_open and self._editing_target is not None:
             sid, wx, wy = self._editing_target
             sx, sy, sw, sh, font_px, font_family, align, _centered = self._compute_editor_geometry(sid, wx, wy)
             dark = Adw.StyleManager.get_default().get_dark()
+            text_color, bold = self._editor_text_style(sid, dark)
             self._text_editor.reposition(
                 sx,
                 sy,
@@ -641,6 +712,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 font_family=font_family,
                 align=align,
                 dark=dark,
+                text_color=text_color,
+                bold=bold,
             )
         self._on_context_changed()
 
@@ -649,6 +722,7 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             sid, wx, wy = self._editing_target
             sx, sy, sw, sh, font_px, font_family, align, _centered = self._compute_editor_geometry(sid, wx, wy)
             dark = Adw.StyleManager.get_default().get_dark()
+            text_color, bold = self._editor_text_style(sid, dark)
             self._text_editor.reposition(
                 sx,
                 sy,
@@ -658,6 +732,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                 font_family=font_family,
                 align=align,
                 dark=dark,
+                text_color=text_color,
+                bold=bold,
             )
 
     def _on_text_edit_requested(self, _canvas, shape_id: str, wx: float, wy: float) -> None:
@@ -668,16 +744,18 @@ class ChalkboardWindow(Adw.ApplicationWindow):
         if shape_id:
             shape = self.canvas.document.get_shape(shape_id)
             if shape is not None:
-                initial = shape.text
+                initial = shape.table_title if shape.type == ShapeType.TABLE else shape.text
 
         self._editing_target = (shape_id, wx, wy)
         self.canvas.begin_text_edit(shape_id)
         sx, sy, sw, sh, font_px, font_family, align, centered = self._compute_editor_geometry(shape_id, wx, wy)
         dark = Adw.StyleManager.get_default().get_dark()
+        text_color, bold = self._editor_text_style(shape_id, dark)
 
         def _on_change(text: str) -> None:
-            if shape_id and self.canvas.preview_shape_text(shape_id, text):
+            if self.canvas.preview_shape_text(shape_id, text):
                 nsx, nsy, nsw, nsh, nfont_px, nfam, nalign, _c = self._compute_editor_geometry(shape_id, wx, wy)
+                tc, is_bold = self._editor_text_style(shape_id, dark)
                 self._text_editor.reposition(
                     nsx,
                     nsy,
@@ -687,6 +765,8 @@ class ChalkboardWindow(Adw.ApplicationWindow):
                     font_family=nfam,
                     align=nalign,
                     dark=dark,
+                    text_color=tc,
+                    bold=is_bold,
                 )
 
         def _commit(text: str) -> None:
@@ -709,9 +789,18 @@ class ChalkboardWindow(Adw.ApplicationWindow):
             align=align,
             centered=centered,
             dark=dark,
+            text_color=text_color,
+            bold=bold,
             on_change=_on_change,
         )
         self._on_context_changed()
+
+    def _on_table_edit_requested(self, _canvas, _shape_id: str, row_index: int) -> None:
+        if self._text_editor.is_open:
+            self._text_editor.close(commit=True)
+        self._table_panel.sync_from_selection()
+        self._update_inspector_visibility()
+        self._table_panel.focus_row(row_index, select_all=True)
 
     def _apply_loaded_document(
         self,

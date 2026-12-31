@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Floating context-aware properties inspector panel for styling and layers."""
 
+import math
+
 from gi.repository import Adw, GLib, Graphene, Gtk
 
 from ..core.history import ReorderShapesCommand, StyleChangeCommand
@@ -25,7 +27,7 @@ from ..core.style import (
 STROKE_PRESETS = STROKE_PALETTE
 FILL_PRESETS = FILL_PALETTE
 _RING_COLOR = FALLBACK_ACCENT_RGBA
-INSPECTOR_WIDTH = 228
+INSPECTOR_WIDTH = 236
 
 
 class PropertiesInspector(Gtk.Box):
@@ -62,14 +64,13 @@ class PropertiesInspector(Gtk.Box):
         self.set_margin_bottom(74)
         self.set_size_request(INSPECTOR_WIDTH, -1)
 
-        # Lightweight draggable header bar with collapse/expand toggle
+        # Sticky header bar matching Table Schema (non-draggable, fixed top-left)
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         header.add_css_class('chalkboard-inspector-header')
-        header.set_cursor_from_name('grab')
 
-        grip = Gtk.Image.new_from_icon_name('list-drag-handle-symbolic')
-        grip.add_css_class('dim-label')
-        grip.set_pixel_size(14)
+        icon = Gtk.Image.new_from_icon_name('applications-graphics-symbolic')
+        icon.add_css_class('dim-label')
+        icon.set_pixel_size(14)
 
         title_lbl = Gtk.Label(label='Style', xalign=0.0, hexpand=True)
         title_lbl.add_css_class('chalkboard-inspector-title')
@@ -82,19 +83,10 @@ class PropertiesInspector(Gtk.Box):
         self._collapse_btn.set_focus_on_click(False)
         self._collapse_btn.connect('clicked', lambda *_: self.toggle_collapsed())
 
-        header.append(grip)
+        header.append(icon)
         header.append(title_lbl)
         header.append(self._collapse_btn)
         self.append(header)
-
-        # Drag gesture on header bar to reposition without leaking to canvas
-        drag = Gtk.GestureDrag.new()
-        drag.set_button(1)
-        drag.connect('drag-begin', self._on_header_drag_begin, header)
-        drag.connect('drag-update', self._on_header_drag_update, header)
-        drag.connect('drag-end', self._on_header_drag_end, header)
-        drag.connect('cancel', self._on_header_drag_end, header)
-        header.add_controller(drag)
 
         # Consume stray clicks on the inspector panel so canvas underneath never reacts
         click_sink = Gtk.GestureClick.new()
@@ -113,16 +105,16 @@ class PropertiesInspector(Gtk.Box):
         self._scroller = scroller
         self.append(scroller)
 
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        inner.set_margin_start(12)
-        inner.set_margin_end(12)
-        inner.set_margin_top(12)
-        inner.set_margin_bottom(12)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        inner.set_margin_start(10)
+        inner.set_margin_end(10)
+        inner.set_margin_top(10)
+        inner.set_margin_bottom(10)
         scroller.set_child(inner)
 
         # Stroke color row
         stroke_lbl = _section_label('Stroke')
-        stroke_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        stroke_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         stroke_box.set_homogeneous(True)
         for color, name in STROKE_PRESETS:
             btn, area = self._color_button(color, name, is_fill=False)
@@ -134,7 +126,7 @@ class PropertiesInspector(Gtk.Box):
 
         # Fill color row
         fill_lbl = _section_label('Fill')
-        fill_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        fill_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         fill_box.set_homogeneous(True)
         for color, name in FILL_PRESETS:
             btn, area = self._color_button(color, name, is_fill=True)
@@ -144,21 +136,20 @@ class PropertiesInspector(Gtk.Box):
         inner.append(fill_box)
         self._sections['fill'] = [fill_lbl, fill_box]
 
-        # Stroke width
-        width_lbl = _section_label('Stroke Width')
+        # Stroke width (inline header + live readout + sleek slider)
+        width_head, self._width_value_lbl = _value_header('Width', '2.0 px')
         self._width_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1.0, 14.0, 0.5)
-        self._width_scale.set_draw_value(True)
-        self._width_scale.set_value_pos(Gtk.PositionType.RIGHT)
+        self._width_scale.set_draw_value(False)
         self._width_scale.set_value(2.0)
         self._width_scale.connect('value-changed', self._on_width_changed)
-        inner.append(width_lbl)
+        inner.append(width_head)
         inner.append(self._width_scale)
-        self._sections['stroke_width'] = [width_lbl, self._width_scale]
+        self._sections['stroke_width'] = [width_head, self._width_scale]
 
-        # Stroke style
-        style_lbl = _section_label('Stroke Style')
-        style_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        style_box.add_css_class('linked')
+        # Stroke style (modern segmented track)
+        style_lbl = _section_label('Line')
+        style_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        style_box.add_css_class('chalkboard-seg')
         self._style_buttons: dict[StrokeStyle, Gtk.ToggleButton] = {}
         first = None
         for st, label in (
@@ -168,6 +159,7 @@ class PropertiesInspector(Gtk.Box):
         ):
             btn = Gtk.ToggleButton.new_with_label(label)
             btn.set_hexpand(True)
+            btn.set_focus_on_click(False)
             if first is None:
                 first = btn
                 btn.set_active(True)
@@ -180,15 +172,17 @@ class PropertiesInspector(Gtk.Box):
         inner.append(style_box)
         self._sections['stroke_style'] = [style_lbl, style_box]
 
-        # Rendering feel: Clean vs Hand-drawn
-        rough_lbl = _section_label('Rendering')
-        rough_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        rough_box.add_css_class('linked')
+        # Rendering feel: Clean vs Sketchy
+        rough_lbl = _section_label('Edges')
+        rough_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        rough_box.add_css_class('chalkboard-seg')
         self._clean_btn = Gtk.ToggleButton.new_with_label('Clean')
         self._clean_btn.set_hexpand(True)
+        self._clean_btn.set_focus_on_click(False)
         self._clean_btn.set_active(True)
         self._sketch_btn = Gtk.ToggleButton.new_with_label('Sketchy')
         self._sketch_btn.set_hexpand(True)
+        self._sketch_btn.set_focus_on_click(False)
         self._sketch_btn.set_group(self._clean_btn)
         self._clean_btn.connect('toggled', lambda b: self._apply_style_change(rough=False) if b.get_active() else None)
         self._sketch_btn.connect('toggled', lambda b: self._apply_style_change(rough=True) if b.get_active() else None)
@@ -199,9 +193,10 @@ class PropertiesInspector(Gtk.Box):
         self._sections['rough'] = [rough_lbl, rough_box]
 
         # Text options: Font, Size, Horizontal Alignment (focus_on_click=False keeps inline editor open)
+        text_sep = _group_sep()
         text_lbl = _section_label('Text')
-        font_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        font_box.add_css_class('linked')
+        font_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        font_box.add_css_class('chalkboard-seg')
         for key, label in FONT_FAMILIES:
             btn = Gtk.ToggleButton.new_with_label(label)
             btn.set_hexpand(True)
@@ -212,8 +207,8 @@ class PropertiesInspector(Gtk.Box):
             self._font_buttons[key] = btn
             font_box.append(btn)
 
-        size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        size_box.add_css_class('linked')
+        size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        size_box.add_css_class('chalkboard-seg')
         for label, size_val in TEXT_SIZE_PRESETS:
             btn = Gtk.ToggleButton.new_with_label(label)
             btn.set_hexpand(True)
@@ -224,8 +219,8 @@ class PropertiesInspector(Gtk.Box):
             self._size_buttons[label] = btn
             size_box.append(btn)
 
-        text_align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        text_align_box.add_css_class('linked')
+        text_align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        text_align_box.add_css_class('chalkboard-seg')
         for icon, tip, align_val in (
             ('format-justify-left-symbolic', 'Align Text Left', 'left'),
             ('format-justify-center-symbolic', 'Align Text Center', 'center'),
@@ -241,27 +236,29 @@ class PropertiesInspector(Gtk.Box):
             self._text_align_buttons[align_val] = btn
             text_align_box.append(btn)
 
+        inner.append(text_sep)
         inner.append(text_lbl)
         inner.append(font_box)
         inner.append(size_box)
         inner.append(text_align_box)
-        self._sections['text_options'] = [text_lbl, font_box, size_box, text_align_box]
+        self._sections['text_options'] = [text_sep, text_lbl, font_box, size_box, text_align_box]
 
-        # Opacity
-        opacity_lbl = _section_label('Opacity')
+        # Opacity (inline header + live percentage readout)
+        op_sep = _group_sep()
+        opacity_head, self._opacity_value_lbl = _value_header('Opacity', '100%')
         self._opacity_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1.0, 0.05)
-        self._opacity_scale.set_draw_value(True)
-        self._opacity_scale.set_value_pos(Gtk.PositionType.RIGHT)
+        self._opacity_scale.set_draw_value(False)
         self._opacity_scale.set_value(1.0)
         self._opacity_scale.connect('value-changed', self._on_opacity_changed)
-        inner.append(opacity_lbl)
+        inner.append(op_sep)
+        inner.append(opacity_head)
         inner.append(self._opacity_scale)
-        self._sections['opacity'] = [opacity_lbl, self._opacity_scale]
+        self._sections['opacity'] = [op_sep, opacity_head, self._opacity_scale]
 
         # Layer ordering
         layer_lbl = _section_label('Layers')
-        layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        layer_box.add_css_class('linked')
+        layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        layer_box.add_css_class('chalkboard-seg')
         for icon, tip, mode in (
             ('go-bottom-symbolic', f"Send to Back ({format_shortcut('[', shift=True)})", 'back'),
             ('go-down-symbolic', f"Send Backward ({format_shortcut('[')})", 'backward'),
@@ -280,8 +277,8 @@ class PropertiesInspector(Gtk.Box):
 
         # Align
         align_lbl = _section_label('Align')
-        align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        align_box.add_css_class('linked')
+        align_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        align_box.add_css_class('chalkboard-seg')
         for tip, mode in (
             ('Align Left', 'left'),
             ('Align Center Horizontally', 'center_x'),
@@ -299,8 +296,8 @@ class PropertiesInspector(Gtk.Box):
 
         # Distribute
         dist_lbl = _section_label('Distribute')
-        dist_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        dist_box.add_css_class('linked')
+        dist_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        dist_box.add_css_class('chalkboard-seg')
         for tip, axis in (
             ('Distribute Horizontally', 'h'),
             ('Distribute Vertically', 'v'),
@@ -435,7 +432,10 @@ class PropertiesInspector(Gtk.Box):
         self.set_margin_top(cy)
 
     def reclamp_to_viewport(self) -> None:
-        self._apply_position(self._pos_x, self._pos_y)
+        self._pos_x = 14.0
+        self._pos_y = 14.0
+        self.set_margin_start(14)
+        self.set_margin_top(14)
 
     def _color_button(self, color: str, name: str, *, is_fill: bool) -> tuple[Gtk.Button, Gtk.DrawingArea]:
         btn = Gtk.Button()
@@ -445,8 +445,8 @@ class PropertiesInspector(Gtk.Box):
         btn.set_hexpand(True)
         btn.set_size_request(26, 26)
         swatch = Gtk.DrawingArea()
-        swatch.set_content_width(18)
-        swatch.set_content_height(18)
+        swatch.set_content_width(24)
+        swatch.set_content_height(24)
         swatch.set_halign(Gtk.Align.CENTER)
         swatch.set_valign(Gtk.Align.CENTER)
         swatch.set_draw_func(self._make_swatch_draw_func(color, is_fill=is_fill))
@@ -464,31 +464,32 @@ class PropertiesInspector(Gtk.Box):
             active = self._active_fill if is_fill else self._active_stroke
             is_active = active is not None and active == normalized
 
-            pad = 3.0
-            rx, ry = pad, pad
-            rw, rh = width - pad * 2.0, height - pad * 2.0
+            cx = width / 2.0
+            cy = height / 2.0
+            dot_r = min(width, height) / 2.0 - 4.0
 
             if is_active:
                 accent = self._style_manager.get_accent_color_rgba()
                 ring = (accent.red, accent.green, accent.blue, 1.0) if accent is not None else _RING_COLOR
                 cr.set_source_rgba(*ring)
-                cr.set_line_width(2.0)
-                cr.rectangle(1.0, 1.0, width - 2.0, height - 2.0)
+                cr.set_line_width(1.8)
+                cr.arc(cx, cy, dot_r + 2.8, 0.0, 2.0 * math.pi)
                 cr.stroke()
 
             if rgba is None:
-                cr.set_source_rgba(0.6, 0.6, 0.6, 0.7)
+                cr.set_source_rgba(0.62, 0.62, 0.66, 0.72)
                 cr.set_line_width(1.3)
-                cr.move_to(rx + 1.0, ry + rh - 1.0)
-                cr.line_to(rx + rw - 1.0, ry + 1.0)
+                cr.arc(cx, cy, dot_r, 0.0, 2.0 * math.pi)
                 cr.stroke()
-                cr.rectangle(rx, ry, rw, rh)
+                d = dot_r * 0.68
+                cr.move_to(cx - d, cy + d)
+                cr.line_to(cx + d, cy - d)
                 cr.stroke()
             else:
                 cr.set_source_rgba(*rgba)
-                cr.rectangle(rx, ry, rw, rh)
+                cr.arc(cx, cy, dot_r, 0.0, 2.0 * math.pi)
                 cr.fill_preserve()
-                border_alpha = 0.35 if not dark else 0.45
+                border_alpha = 0.25 if not dark else 0.35
                 border_rgb = (0.0, 0.0, 0.0) if not dark else (1.0, 1.0, 1.0)
                 cr.set_source_rgba(*border_rgb, border_alpha)
                 cr.set_line_width(0.8)
@@ -562,10 +563,14 @@ class PropertiesInspector(Gtk.Box):
             self._apply_style_change(stroke=color)
 
     def _on_width_changed(self, scale: Gtk.Scale) -> None:
-        self._apply_style_change(coalesce_key='stroke_width', stroke_width=scale.get_value())
+        val = scale.get_value()
+        self._width_value_lbl.set_text(f'{val:.1f} px')
+        self._apply_style_change(coalesce_key='stroke_width', stroke_width=val)
 
     def _on_opacity_changed(self, scale: Gtk.Scale) -> None:
-        self._apply_style_change(coalesce_key='opacity', opacity=scale.get_value())
+        val = scale.get_value()
+        self._opacity_value_lbl.set_text(f'{int(round(val * 100))}%')
+        self._apply_style_change(coalesce_key='opacity', opacity=val)
 
     def _on_stroke_style_toggled(self, btn: Gtk.ToggleButton, st: StrokeStyle) -> None:
         if btn.get_active():
@@ -631,7 +636,9 @@ class PropertiesInspector(Gtk.Box):
         self._syncing = True
         try:
             self._width_scale.set_value(style.stroke_width)
+            self._width_value_lbl.set_text(f'{style.stroke_width:.1f} px')
             self._opacity_scale.set_value(style.opacity)
+            self._opacity_value_lbl.set_text(f'{int(round(style.opacity * 100))}%')
             btn = self._style_buttons.get(style.stroke_style)
             if btn is not None and not btn.get_active():
                 btn.set_active(True)
@@ -653,9 +660,32 @@ class PropertiesInspector(Gtk.Box):
 def _section_label(text: str) -> Gtk.Label:
     lbl = Gtk.Label.new(text)
     lbl.set_halign(Gtk.Align.START)
-    lbl.add_css_class('caption-heading')
-    lbl.add_css_class('dim-label')
+    lbl.set_margin_top(2)
+    lbl.add_css_class('chalkboard-inspector-label')
     return lbl
+
+
+def _value_header(text: str, value: str) -> tuple[Gtk.Box, Gtk.Label]:
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    row.set_margin_top(2)
+    lbl = Gtk.Label.new(text)
+    lbl.set_halign(Gtk.Align.START)
+    lbl.set_hexpand(True)
+    lbl.add_css_class('chalkboard-inspector-label')
+    val = Gtk.Label.new(value)
+    val.set_halign(Gtk.Align.END)
+    val.add_css_class('chalkboard-inspector-value')
+    row.append(lbl)
+    row.append(val)
+    return row, val
+
+
+def _group_sep() -> Gtk.Separator:
+    sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+    sep.add_css_class('chalkboard-inspector-sep')
+    sep.set_margin_top(3)
+    sep.set_margin_bottom(1)
+    return sep
 
 
 def _symbolic_icon_button(draw_func, tooltip: str) -> Gtk.Button:

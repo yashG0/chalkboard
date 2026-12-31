@@ -31,6 +31,7 @@ class ShapeType(StrEnum):
     ELLIPSE = 'ellipse'
     DIAMOND = 'diamond'
     CYLINDER = 'cylinder'
+    TABLE = 'table'
     LINE = 'line'
     ARROW = 'arrow'
     FREEHAND = 'freehand'
@@ -38,6 +39,42 @@ class ShapeType(StrEnum):
     FRAME = 'frame'
     NOTE = 'note'
     IMAGE = 'image'
+
+
+TABLE_HEADER_H = 38.0
+TABLE_ROW_H = 28.0
+TABLE_DEFAULT_WIDTH = 250.0
+TABLE_MIN_WIDTH = 160.0
+TABLE_DEFAULT_TITLE = 'table_name'
+TABLE_KEY_OPTIONS = ('', 'PK', 'FK', 'UQ')
+TABLE_TYPE_PRESETS = ('UUID', 'INT', 'BIGINT', 'TEXT', 'VARCHAR', 'BOOL', 'TIMESTAMPTZ', 'JSONB')
+
+
+def default_table_columns() -> list[dict[str, str]]:
+    """Return fresh starter columns for a new database schema table."""
+    return [
+        {'name': 'id', 'type': 'UUID', 'key': 'PK'},
+    ]
+
+
+def normalize_table_columns(raw: Any) -> list[dict[str, str]]:
+    """Normalize serialized table columns into independent string dicts."""
+    if not isinstance(raw, list):
+        return []
+    cols: list[dict[str, str]] = []
+    for item in raw:
+        if isinstance(item, dict):
+            cols.append({
+                'name': str(item.get('name', '')),
+                'type': str(item.get('type', '')),
+                'key': str(item.get('key', '')),
+            })
+    return cols
+
+
+def table_min_height(columns: list[dict[str, str]]) -> float:
+    """Return the minimum world height needed to show the header and all rows."""
+    return TABLE_HEADER_H + max(1, len(columns)) * TABLE_ROW_H
 
 
 @dataclass
@@ -79,6 +116,8 @@ class Shape:
     group_id: str | None = None
     locked: bool = False
     asset_id: str | None = None
+    table_title: str = ''
+    table_columns: list[dict[str, str]] = field(default_factory=list)
     seed: int = field(default_factory=lambda: random.randint(1, 2**31 - 1))
 
     def normalized_bounds(self) -> tuple[float, float, float, float]:
@@ -181,6 +220,8 @@ class Shape:
             group_id=None if new_id else self.group_id,
             locked=False if new_id else self.locked,
             asset_id=self.asset_id,
+            table_title=self.table_title,
+            table_columns=[dict(col) for col in self.table_columns],
             seed=random.randint(1, 2**31 - 1) if new_id else self.seed,
         )
 
@@ -208,10 +249,10 @@ class Shape:
         if self.type == ShapeType.TEXT or self.text:
             data['text'] = self.text
             data['font_size'] = self.font_size
-            if self.font_family != DEFAULT_FONT_FAMILY:
-                data['font_family'] = self.font_family
             if self.text_align is not None:
                 data['text_align'] = self.text_align
+        if self.font_family != DEFAULT_FONT_FAMILY:
+            data['font_family'] = self.font_family
         if self.start_arrow != 'none':
             data['start_arrow'] = self.start_arrow
         if self.end_arrow != 'none':
@@ -230,6 +271,9 @@ class Shape:
             data['locked'] = True
         if self.asset_id is not None:
             data['asset_id'] = self.asset_id
+        if self.type == ShapeType.TABLE or self.table_title or self.table_columns:
+            data['table_title'] = self.table_title
+            data['table_columns'] = [dict(col) for col in self.table_columns]
         data['seed'] = self.seed
         return data
 
@@ -271,6 +315,8 @@ class Shape:
             group_id=raw.get('group_id'),
             locked=bool(raw.get('locked', False)),
             asset_id=raw.get('asset_id'),
+            table_title=str(raw.get('table_title', '')),
+            table_columns=normalize_table_columns(raw.get('table_columns')),
             seed=int(raw['seed']) if 'seed' in raw else random.randint(1, 2**31 - 1),
         )
 

@@ -296,8 +296,8 @@ def resolve_anchor_point(
     if anchor is None:
         return anchor_point_toward(target, aim_x, aim_y, gap=gap)
     px, py = _anchor_world_point(target, anchor)
-    # For axis-aligned boxes/cylinders, project precisely to the facing edge + gap
-    if target.rotation == 0.0 and target.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+    # For axis-aligned boxes/cylinders/tables, project precisely to the facing edge + gap
+    if target.rotation == 0.0 and target.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
         x1, y1, x2, y2 = target.normalized_bounds()
         if aim_y < y1:
             return (px, y1 - gap)
@@ -337,8 +337,8 @@ def compute_connector_endpoints(
         if (
             start_shape.rotation == 0.0
             and end_shape.rotation == 0.0
-            and start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER)
-            and end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER)
+            and start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE)
+            and end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE)
         ):
             ax1, ay1, ax2, ay2 = start_shape.normalized_bounds()
             bx1, by1, bx2, by2 = end_shape.normalized_bounds()
@@ -394,10 +394,10 @@ def compute_connector_endpoints(
             if (ay1 <= mid_y <= ay2) and (by1 <= mid_y <= by2):
                 s_pt = anchor_point_toward(start_shape, aim_s[0], aim_s[1], gap=gap)
                 e_pt = anchor_point_toward(end_shape, aim_e[0], aim_e[1], gap=gap)
-                # Snap exact axis-aligned Y for crisp horizontal lines on box/cylinder shapes
-                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                # Snap exact axis-aligned Y for crisp horizontal lines on box/cylinder/table shapes
+                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
                     s_pt = ((ax2 + gap) if ax2 <= bx1 else (ax1 - gap), mid_y)
-                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
                     e_pt = ((bx1 - gap) if ax2 <= bx1 else (bx2 + gap), mid_y)
                 return (s_pt, e_pt)
 
@@ -415,9 +415,9 @@ def compute_connector_endpoints(
             if (ax1 <= mid_x <= ax2) and (bx1 <= mid_x <= bx2):
                 s_pt = anchor_point_toward(start_shape, aim_s[0], aim_s[1], gap=gap)
                 e_pt = anchor_point_toward(end_shape, aim_e[0], aim_e[1], gap=gap)
-                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                if start_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
                     s_pt = (mid_x, (ay2 + gap) if ay2 <= by1 else (ay1 - gap))
-                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+                if end_shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
                     e_pt = (mid_x, (by1 - gap) if ay2 <= by1 else (by2 + gap))
                 return (s_pt, e_pt)
 

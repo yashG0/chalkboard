@@ -75,7 +75,7 @@ def point_in_shape(
         )
         return in_title or on_edge
 
-    if shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER):
+    if shape.type in (ShapeType.RECTANGLE, ShapeType.CYLINDER, ShapeType.TABLE):
         return (x1 - tol) <= lx <= (x2 + tol) and (y1 - tol) <= ly <= (y2 + tol)
 
     if shape.type == ShapeType.ELLIPSE:
@@ -103,6 +103,44 @@ def point_in_shape(
         return False
 
     return False
+
+
+def table_add_field_rect(shape: Shape, zoom: float) -> tuple[float, float, float, float] | None:
+    """Return world ``(x1, y1, x2, y2)`` of the on-canvas ``+ Add field`` pill below a table."""
+    if shape.type != ShapeType.TABLE or shape.locked or abs(shape.rotation) > 1e-4:
+        return None
+    inv_zoom = 1.0 / max(zoom, 1e-6)
+    x1, _y1, x2, y2 = shape.normalized_bounds()
+    mx = (x1 + x2) / 2.0
+    pill_w = 104.0 * inv_zoom
+    pill_h = 26.0 * inv_zoom
+    gap = 14.0 * inv_zoom
+    return (mx - pill_w / 2.0, y2 + gap, mx + pill_w / 2.0, y2 + gap + pill_h)
+
+
+def hit_test_table_add_field(shape: Shape, wx: float, wy: float, zoom: float) -> bool:
+    """Return True if world point ``(wx, wy)`` hits the table's ``+ Add field`` pill."""
+    rect = table_add_field_rect(shape, zoom)
+    if rect is None:
+        return False
+    rx1, ry1, rx2, ry2 = rect
+    return rx1 <= wx <= rx2 and ry1 <= wy <= ry2
+
+
+def table_hit_part(shape: Shape, wx: float, wy: float) -> tuple[str, int]:
+    """Return ``('header', -1)``, ``('row', idx)``, or ``('body', -1)`` for a table hit."""
+    from .shape import TABLE_HEADER_H, TABLE_ROW_H
+
+    cx, cy = shape_center(shape)
+    lx, ly = rotate_point(wx, wy, cx, cy, -shape.rotation)
+    _x1, y1, _x2, y2 = shape.normalized_bounds()
+    if ly <= y1 + TABLE_HEADER_H:
+        return ('header', -1)
+    rel_y = ly - (y1 + TABLE_HEADER_H)
+    idx = int(rel_y // TABLE_ROW_H)
+    if 0 <= idx < len(shape.table_columns) and ly <= y2:
+        return ('row', idx)
+    return ('body', -1)
 
 
 def hit_test_shapes(

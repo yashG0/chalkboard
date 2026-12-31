@@ -178,46 +178,203 @@ class ChalkboardApplication(Adw.Application):
                     border-radius: 14px;
                 }
                 .chalkboard-inspector-header {
-                    padding: 6px 8px 6px 10px;
-                    min-height: 36px;
+                    padding: 5px 8px 5px 12px;
+                    min-height: 34px;
                 }
                 .chalkboard-inspector-title {
-                    font-size: 12px;
+                    font-size: 11.5px;
                     font-weight: 700;
-                    letter-spacing: 0.02em;
-                    color: color-mix(in srgb, var(--card-fg-color) 85%, transparent);
+                    letter-spacing: 0.03em;
+                    color: color-mix(in srgb, var(--card-fg-color) 88%, transparent);
                 }
                 .chalkboard-inspector-toggle {
-                    min-width: 26px;
-                    min-height: 26px;
+                    min-width: 24px;
+                    min-height: 24px;
                     padding: 0;
-                    border-radius: 8px;
+                    border-radius: 7px;
                 }
                 .chalkboard-inspector-toggle:hover {
                     background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
                 }
                 .chalkboard-inspector-sep {
-                    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+                    background-color: color-mix(in srgb, var(--window-fg-color) 9%, transparent);
                     min-height: 1px;
+                }
+                .chalkboard-inspector-label {
+                    font-size: 10.5px;
+                    font-weight: 600;
+                    letter-spacing: 0.04em;
+                    text-transform: uppercase;
+                    color: color-mix(in srgb, var(--card-fg-color) 56%, transparent);
+                }
+                .chalkboard-inspector-value {
+                    font-size: 11px;
+                    font-weight: 600;
+                    font-variant-numeric: tabular-nums;
+                    color: color-mix(in srgb, var(--card-fg-color) 72%, transparent);
                 }
                 .chalkboard-inspector-swatch {
                     min-width: 28px;
                     min-height: 28px;
                     padding: 0;
-                    border-radius: 7px;
+                    border: none;
+                    box-shadow: none;
+                    background: transparent;
+                    border-radius: 999px;
                 }
-                .chalkboard-inspector .linked button {
+                .chalkboard-inspector-swatch:hover {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 8%, transparent);
+                }
+                .chalkboard-seg {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 6%, transparent);
+                    border-radius: 9px;
+                    padding: 2px;
+                }
+                .chalkboard-seg button {
+                    background: transparent;
+                    border: none;
+                    box-shadow: none;
+                    border-radius: 7px;
+                    min-height: 26px;
+                    min-width: 0;
+                    padding: 0 6px;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    color: color-mix(in srgb, var(--card-fg-color) 72%, transparent);
+                }
+                .chalkboard-seg button:hover {
+                    color: var(--card-fg-color);
+                    background-color: color-mix(in srgb, var(--window-fg-color) 7%, transparent);
+                }
+                .chalkboard-seg button:checked {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 14%, var(--card-bg-color));
+                    color: var(--card-fg-color);
+                    font-weight: 600;
+                    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.20),
+                                inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 42%, transparent);
+                }
+                .chalkboard-inspector scale {
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                }
+                .chalkboard-inspector scale trough {
+                    min-height: 4px;
+                    border-radius: 999px;
+                }
+                .chalkboard-inspector scale slider {
+                    min-width: 14px;
+                    min-height: 14px;
+                    margin: -5px;
+                }
+                .chalkboard-table-row {
+                    background-color: color-mix(in srgb, var(--window-fg-color) 4.5%, transparent);
+                    border: 1px solid color-mix(in srgb, var(--window-fg-color) 8%, transparent);
+                    border-radius: 8px;
+                    padding: 5px;
+                }
+                .chalkboard-table-row entry {
+                    min-height: 26px;
+                    font-size: 11.5px;
                     padding-left: 6px;
                     padding-right: 6px;
-                    min-width: 0;
                 }
-                .chalkboard-inspector .linked button:checked {
-                    background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
-                    color: var(--accent-color);
-                    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, transparent);
+                .chalkboard-table-row dropdown > button {
+                    min-height: 26px;
+                    padding: 0 6px;
+                    font-size: 11px;
+                }
+                .chalkboard-schema-panel {
+                    padding: 0;
+                    border-radius: 14px;
+                }
+                .chalkboard-schema-count {
+                    font-size: 10.5px;
+                    font-weight: 600;
+                    padding: 2px 7px;
+                    border-radius: 999px;
+                    background-color: color-mix(in srgb, var(--window-fg-color) 7%, transparent);
+                    color: color-mix(in srgb, var(--card-fg-color) 65%, transparent);
+                }
+                .chalkboard-schema-card {
+                    padding: 6px;
+                    border-radius: 9px;
+                    border: 1px solid color-mix(in srgb, var(--window-fg-color) 8%, transparent);
+                }
+                .chalkboard-schema-card.is-active {
+                    background-color: color-mix(in srgb, var(--accent-bg-color) 8%, transparent);
+                    border-color: color-mix(in srgb, var(--accent-bg-color) 55%, transparent);
+                    box-shadow: inset 3px 0 0 var(--accent-bg-color);
+                }
+                .chalkboard-schema-card entry {
+                    min-height: 27px;
+                    font-size: 11.5px;
+                    padding-left: 7px;
+                    padding-right: 7px;
+                }
+                .chalkboard-schema-type-entry {
+                    font-family: monospace;
+                }
+                .chalkboard-schema-key > button {
+                    min-height: 27px;
+                    min-width: 52px;
+                    padding: 0 6px;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    border-radius: 7px;
+                }
+                .chalkboard-schema-key.is-pk > button {
+                    background-color: rgba(229, 165, 10, 0.18);
+                    color: rgb(229, 165, 10);
+                    border: 1px solid rgba(229, 165, 10, 0.55);
+                }
+                .chalkboard-schema-key.is-fk > button {
+                    background-color: rgba(53, 132, 228, 0.18);
+                    color: rgb(53, 132, 228);
+                    border: 1px solid rgba(53, 132, 228, 0.55);
+                }
+                .chalkboard-schema-key.is-uq > button {
+                    background-color: rgba(46, 194, 126, 0.18);
+                    color: rgb(46, 194, 126);
+                    border: 1px solid rgba(46, 194, 126, 0.55);
+                }
+                .chalkboard-schema-footer {
+                    padding: 9px 10px;
+                }
+                .chalkboard-table-icon-btn {
+                    min-width: 24px;
+                    min-height: 24px;
+                    padding: 0;
+                    border-radius: 6px;
+                }
+                .chalkboard-type-picker-btn > button {
+                    min-width: 24px;
+                    min-height: 27px;
+                    padding: 0;
+                    border-radius: 7px;
+                }
+                .chalkboard-type-menu-item {
+                    font-family: monospace;
+                    font-size: 11px;
+                    font-weight: 600;
+                    padding: 4px 10px;
+                    border-radius: 6px;
+                }
+                .chalkboard-table-add-btn {
+                    min-height: 32px;
+                    padding: 0 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                    border-radius: 9px;
+                    background-color: var(--accent-bg-color);
+                    color: var(--accent-fg-color);
+                    border: none;
+                    box-shadow: none;
+                }
+                .chalkboard-table-add-btn:hover {
+                    background-color: color-mix(in srgb, var(--accent-bg-color) 88%, white);
                 }
                 .chalkboard-inspector button:disabled {
-                    opacity: 0.45;
+                    opacity: 0.4;
                 }
                 """
             if hasattr(css, 'load_from_string'):
@@ -263,12 +420,15 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
-            release_notes_version='2.6.5',
+            release_notes_version='2.6.6',
             release_notes=(
-                '<p>New three-chalk application icon across Linux, Windows, and macOS.</p>'
+                '<p>Adds a native Database Table shape with a dedicated Table Schema panel, redesigns the sticky Style inspector, and fixes inline text editing.</p>'
                 '<ul>'
-                '<li>Replaced the colour and symbolic SVG app icons.</li>'
-                '<li>Added generated Windows <code>.ico</code> and macOS <code>.icns</code> icons to the installer and app bundle.</li>'
+                '<li>Added native Database Table shape (<code>G</code>) with crisp vector rendering, PK/FK/UQ badges, row-level arrow binding, and on-canvas <code>+ Add field</code> pill.</li>'
+                '<li>Added dedicated right-side Table Schema panel with pinned table name, SQL type picker, constraint badges, reorder controls, and sticky Add field footer.</li>'
+                '<li>Redesigned Style inspector as a compact sticky panel with circular swatches, segmented pills, and inline value readouts.</li>'
+                '<li>Fixed sticky note white-on-yellow editing, upward text shift on edit, multi-line clipping, and table font serialization.</li>'
+                '<li>Made standalone text auto-expand while typing and added <code>Ctrl+Enter</code> (<code>Cmd+Enter</code> on macOS) to finish editing.</li>'
                 '</ul>'
             ),
             translator_credits=_('translator-credits'),

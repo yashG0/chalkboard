@@ -15,6 +15,7 @@ TOOL_ITEMS: tuple[tuple[Tool, str, str, str], ...] = (
     (Tool.ELLIPSE, 'Ellipse', 'Ellipse', 'O'),
     (Tool.DIAMOND, 'Diamond', 'Diamond', 'D'),
     (Tool.CYLINDER, 'Database', 'Database (Cylinder)', 'B'),
+    (Tool.TABLE, 'Table', 'Database Table', 'G'),
     (Tool.LINE, 'Line', 'Line', 'L'),
     (Tool.ARROW, 'Arrow', 'Arrow', 'A'),
     (Tool.FREEHAND, 'Pen', 'Freehand Pen', 'P'),
@@ -27,7 +28,7 @@ TOOL_ITEMS: tuple[tuple[Tool, str, str, str], ...] = (
 
 TOOL_GROUPS: tuple[tuple[Tool, ...], ...] = (
     (Tool.SELECT,),
-    (Tool.RECTANGLE, Tool.ELLIPSE, Tool.DIAMOND, Tool.CYLINDER, Tool.LINE, Tool.ARROW),
+    (Tool.RECTANGLE, Tool.ELLIPSE, Tool.DIAMOND, Tool.CYLINDER, Tool.TABLE, Tool.LINE, Tool.ARROW),
     (Tool.FREEHAND, Tool.HIGHLIGHTER, Tool.ERASER),
     (Tool.TEXT, Tool.NOTE, Tool.FRAME),
 )
@@ -107,6 +108,27 @@ def _make_tool_icon_draw_func(tool: Tool):
             cr.scale(5.8, 2.3)
             cr.arc(0.0, 0.0, 1.0, 0.0, math.pi)
             cr.restore()
+            cr.stroke()
+
+        elif tool == Tool.TABLE:
+            # Database table icon with header band and row dividers
+            r = 1.6
+            x, y, w, h = 2.6, 3.0, 12.8, 12.0
+            cr.new_sub_path()
+            cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+            cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+            cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+            cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+            cr.close_path()
+            cr.stroke()
+            cr.move_to(x, y + 4.0)
+            cr.line_to(x + w, y + 4.0)
+            cr.move_to(x, y + 8.0)
+            cr.line_to(x + w, y + 8.0)
+            cr.move_to(x, y + 11.5)
+            cr.line_to(x + w, y + 11.5)
+            cr.move_to(x + 6.2, y + 4.0)
+            cr.line_to(x + 6.2, y + h)
             cr.stroke()
 
         elif tool == Tool.LINE:

@@ -37,6 +37,8 @@ _UPDATABLE_FIELDS = frozenset({
     'group_id',
     'locked',
     'asset_id',
+    'table_title',
+    'table_columns',
     'seed',
 })
 
@@ -47,6 +49,8 @@ def _snapshot_field(shape: Shape, name: str) -> Any:
         return value.to_dict()
     if name == 'points':
         return [[px, py] for px, py in value]
+    if name == 'table_columns':
+        return [dict(col) for col in value]
     if name in ('start_anchor', 'end_anchor') and value is not None:
         return [value[0], value[1]]
     return value
@@ -57,6 +61,10 @@ def _apply_field(shape: Shape, name: str, value: Any) -> None:
         shape.style = value.copy() if isinstance(value, Style) else Style.from_dict(value)
     elif name == 'points':
         shape.points = [(float(p[0]), float(p[1])) for p in value]
+    elif name == 'table_columns':
+        from .shape import normalize_table_columns
+
+        shape.table_columns = normalize_table_columns(value)
     elif name in ('start_anchor', 'end_anchor'):
         if value is None:
             setattr(shape, name, None)

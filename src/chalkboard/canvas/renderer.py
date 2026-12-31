@@ -30,6 +30,7 @@ from ..core.hit_test import (
     ROTATE_HANDLE,
     bend_handle_position,
     selection_handles,
+    table_add_field_rect,
 )
 from ..core.rough import (
     sketchy_cylinder_paths,
@@ -39,7 +40,13 @@ from ..core.rough import (
     sketchy_rect_paths,
 )
 from ..core.interaction import SHAPE_TEXT_PADDING, compute_shape_text_height, shape_text_font_size
-from ..core.shape import Shape, ShapeType
+from ..core.shape import (
+    TABLE_DEFAULT_TITLE,
+    TABLE_HEADER_H,
+    TABLE_ROW_H,
+    Shape,
+    ShapeType,
+)
 from ..core.style import (
     DEFAULT_DARK_STROKE_HEX,
     DEFAULT_FONT_FAMILY,
@@ -673,6 +680,24 @@ def draw_shape(
         cr.restore()
         return
 
+    if shape.type == ShapeType.TABLE:
+        _draw_table(
+            cr,
+            shape,
+            min_x,
+            min_y,
+            w,
+            h,
+            stroke_rgba,
+            fill_rgba,
+            dark=dark,
+            opacity=opacity,
+            corner_radius=corner_radius,
+            skip_title=skip_text,
+        )
+        cr.restore()
+        return
+
     _build_box_path(cr, shape.type, min_x, min_y, w, h, corner_radius=corner_radius)
 
     if shape.type == ShapeType.FRAME:
@@ -800,6 +825,184 @@ def draw_shape(
     cr.restore()
 
 
+def _draw_table(
+    cr: cairo.Context,
+    shape: Shape,
+    min_x: float,
+    min_y: float,
+    w: float,
+    h: float,
+    stroke_rgba: tuple[float, float, float, float] | None,
+    fill_rgba: tuple[float, float, float, float] | None,
+    *,
+    dark: bool,
+    opacity: float,
+    corner_radius: float,
+    skip_title: bool = False,
+) -> None:
+    rad = min(corner_radius, w * 0.12, h * 0.12)
+    header_h = min(TABLE_HEADER_H, h)
+    base_bg = (0.145, 0.149, 0.161, 1.0) if dark else (1.0, 1.0, 1.0, 1.0)
+    border_rgba = stroke_rgba if stroke_rgba is not None else ((0.85, 0.85, 0.88, 1.0) if dark else (0.18, 0.18, 0.2, 1.0))
+    header_tint = fill_rgba if fill_rgba is not None else border_rgba
+    header_alpha = (0.28 if fill_rgba is not None else 0.14) * opacity
+    divider_alpha = 0.22 * opacity
+    text_primary = (0.94, 0.94, 0.96, 1.0) if dark else (0.12, 0.12, 0.14, 1.0)
+    text_muted = (0.68, 0.70, 0.74, 1.0) if dark else (0.38, 0.40, 0.44, 1.0)
+
+    # Solid card body so canvas grid lines never obscure schema rows
+    cr.save()
+    _rounded_rect_path(cr, min_x, min_y, w, h, rad)
+    cr.set_source_rgba(base_bg[0], base_bg[1], base_bg[2], base_bg[3] * opacity)
+    cr.fill()
+    cr.restore()
+
+    # Clipped tinted header band
+    cr.save()
+    _rounded_rect_path(cr, min_x, min_y, w, h, rad)
+    cr.clip()
+    cr.rectangle(min_x, min_y, w, header_h)
+    cr.set_source_rgba(header_tint[0], header_tint[1], header_tint[2], header_alpha)
+    cr.fill()
+
+    # Header divider + subtle horizontal row dividers
+    cr.set_dash([])
+    if not shape.style.rough:
+        cr.set_source_rgba(border_rgba[0], border_rgba[1], border_rgba[2], 0.55 * opacity)
+        cr.set_line_width(max(1.0, shape.style.stroke_width * 0.65))
+        cr.move_to(min_x, min_y + header_h)
+        cr.line_to(min_x + w, min_y + header_h)
+        cr.stroke()
+    else:
+        _stroke_polylines(
+            cr,
+            sketchy_line_paths(min_x, min_y + header_h, min_x + w, min_y + header_h, shape.seed + 7),
+            stroke_rgba=border_rgba,
+            opacity=opacity * 0.7,
+            stroke_width=max(1.0, shape.style.stroke_width * 0.65),
+        )
+
+    cols = shape.table_columns
+    cr.set_source_rgba(border_rgba[0], border_rgba[1], border_rgba[2], divider_alpha)
+    cr.set_line_width(1.0)
+    for idx in range(1, len(cols)):
+        ry = min_y + header_h + idx * TABLE_ROW_H
+        if ry >= min_y + h - 2.0:
+            break
+        cr.move_to(min_x + 8.0, ry)
+        cr.line_to(min_x + w - 8.0, ry)
+    cr.stroke()
+
+    # Header title
+    if not skip_title:
+        title = shape.table_title or shape.text or TABLE_DEFAULT_TITLE
+        if _HAS_PANGO:
+            layout = PangoCairo.create_layout(cr)
+            desc = Pango.FontDescription()
+            desc.set_family(FONT_FAMILY_TO_PANGO.get(normalize_font_family(shape.font_family), 'Sans'))
+            desc.set_weight(Pango.Weight.BOLD)
+            desc.set_size(max(1, int(round(13.0 * Pango.SCALE))))
+            layout.set_font_description(desc)
+            layout.set_width(int(max(20.0, w - 24.0) * Pango.SCALE))
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+            layout.set_text(title, -1)
+            _ink, logical = layout.get_pixel_extents()
+            cr.set_source_rgba(text_primary[0], text_primary[1], text_primary[2], opacity)
+            cr.move_to(min_x + 12.0, min_y + (header_h - logical.height) / 2.0)
+            PangoCairo.show_layout(cr, layout)
+        else:
+            cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(13.0)
+            cr.set_source_rgba(text_primary[0], text_primary[1], text_primary[2], opacity)
+            cr.move_to(min_x + 12.0, min_y + header_h * 0.64)
+            cr.show_text(title)
+
+    # Column rows: optional key badge + column name + right-aligned mono type
+    badge_colors = {
+        'PK': (0.898, 0.647, 0.039),
+        'FK': (0.208, 0.518, 0.894),
+        'UQ': (0.180, 0.761, 0.494),
+    }
+    for idx, col in enumerate(cols):
+        ry = min_y + header_h + idx * TABLE_ROW_H
+        if ry + 8.0 > min_y + h:
+            break
+        key = str(col.get('key', '')).strip().upper()
+        name = str(col.get('name', ''))
+        ctype = str(col.get('type', ''))
+        cursor_x = min_x + 12.0
+
+        if key:
+            br, bg_c, bb = badge_colors.get(key, (0.55, 0.55, 0.6))
+            bw = max(24.0, len(key) * 7.2 + 8.0)
+            bh = 16.0
+            by = ry + (TABLE_ROW_H - bh) / 2.0
+            cr.new_path()
+            _rounded_rect_path(cr, cursor_x, by, bw, bh, 4.0)
+            cr.set_source_rgba(br, bg_c, bb, 0.22 * opacity)
+            cr.fill_preserve()
+            cr.set_source_rgba(br, bg_c, bb, 0.85 * opacity)
+            cr.set_line_width(0.8)
+            cr.stroke()
+            if _HAS_PANGO:
+                bl = PangoCairo.create_layout(cr)
+                bdesc = Pango.FontDescription.from_string('Monospace Bold 8')
+                bl.set_font_description(bdesc)
+                bl.set_text(key, -1)
+                _bi, blog = bl.get_pixel_extents()
+                cr.set_source_rgba(br, bg_c, bb, opacity)
+                cr.move_to(cursor_x + (bw - blog.width) / 2.0, by + (bh - blog.height) / 2.0)
+                PangoCairo.show_layout(cr, bl)
+            cursor_x += bw + 7.0
+
+        type_w = 0.0
+        if ctype and _HAS_PANGO:
+            tl = PangoCairo.create_layout(cr)
+            tdesc = Pango.FontDescription.from_string('Monospace 9.5')
+            tl.set_font_description(tdesc)
+            tl.set_text(ctype, -1)
+            _ti, tlog = tl.get_pixel_extents()
+            type_w = float(tlog.width)
+            cr.set_source_rgba(text_muted[0], text_muted[1], text_muted[2], opacity)
+            cr.move_to(min_x + w - 12.0 - type_w, ry + (TABLE_ROW_H - tlog.height) / 2.0)
+            PangoCairo.show_layout(cr, tl)
+
+        if name and _HAS_PANGO:
+            avail_w = max(20.0, (min_x + w - 12.0 - type_w - (8.0 if type_w > 0 else 0.0)) - cursor_x)
+            nl = PangoCairo.create_layout(cr)
+            ndesc = Pango.FontDescription()
+            ndesc.set_family(FONT_FAMILY_TO_PANGO.get(normalize_font_family(shape.font_family), 'Sans'))
+            ndesc.set_size(max(1, int(round(10.5 * Pango.SCALE))))
+            nl.set_font_description(ndesc)
+            nl.set_width(int(avail_w * Pango.SCALE))
+            nl.set_ellipsize(Pango.EllipsizeMode.END)
+            nl.set_text(name, -1)
+            _ni, nlog = nl.get_pixel_extents()
+            cr.set_source_rgba(text_primary[0], text_primary[1], text_primary[2], opacity)
+            cr.move_to(cursor_x, ry + (TABLE_ROW_H - nlog.height) / 2.0)
+            PangoCairo.show_layout(cr, nl)
+
+    cr.restore()
+
+    # Outer border
+    if stroke_rgba is not None and shape.style.stroke_width > 0:
+        cr.set_line_width(shape.style.stroke_width)
+        _apply_stroke_style(cr, shape.style.stroke_style, shape.style.stroke_width)
+        if shape.style.rough:
+            _stroke_polylines(
+                cr,
+                sketchy_rect_paths(min_x, min_y, w, h, shape.seed),
+                stroke_rgba=border_rgba,
+                opacity=opacity,
+                stroke_width=shape.style.stroke_width,
+            )
+        else:
+            cr.new_path()
+            _rounded_rect_path(cr, min_x, min_y, w, h, rad)
+            cr.set_source_rgba(border_rgba[0], border_rgba[1], border_rgba[2], border_rgba[3] * opacity)
+            cr.stroke()
+
+
 def _build_box_path(
     cr: cairo.Context,
     shape_type: ShapeType,
@@ -810,7 +1013,7 @@ def _build_box_path(
     *,
     corner_radius: float = 8.0,
 ) -> None:
-    if shape_type == ShapeType.RECTANGLE:
+    if shape_type in (ShapeType.RECTANGLE, ShapeType.TABLE):
         _rounded_rect_path(cr, x, y, w, h, min(corner_radius, w * 0.2, h * 0.2))
     elif shape_type == ShapeType.ELLIPSE:
         cx = x + w / 2.0
@@ -901,6 +1104,7 @@ def draw_selection_overlay(
     dark: bool = False,
     accent_rgba: tuple[float, float, float, float] | None = None,
     editing_shape_id: str | None = None,
+    editing_table_row: tuple[str, int] | None = None,
 ) -> None:
     """Draw selection outlines, resize/rotation/bend handles, and marquee box."""
     if accent_rgba is not None:
@@ -1001,6 +1205,55 @@ def draw_selection_overlay(
             cr.set_source_rgba(*sel_color)
             cr.set_line_width(line_w * 1.2)
             cr.stroke()
+
+        if shape.type == ShapeType.TABLE:
+            if (
+                editing_table_row is not None
+                and editing_table_row[0] == shape.id
+                and 0 <= editing_table_row[1] < len(shape.table_columns)
+            ):
+                ry = y1 + TABLE_HEADER_H + editing_table_row[1] * TABLE_ROW_H
+                cr.save()
+                cr.rectangle(x1 + 1.0 * inv_zoom, ry, (x2 - x1) - 2.0 * inv_zoom, TABLE_ROW_H)
+                cr.set_source_rgba(sel_color[0], sel_color[1], sel_color[2], 0.16)
+                cr.fill()
+                cr.set_source_rgba(sel_color[0], sel_color[1], sel_color[2], 0.90)
+                cr.rectangle(x1 + 1.0 * inv_zoom, ry, 3.0 * inv_zoom, TABLE_ROW_H)
+                cr.fill()
+                cr.restore()
+            add_rect = table_add_field_rect(shape, camera.zoom)
+            if add_rect is not None:
+                ax1, ay1, ax2, ay2 = add_rect
+                aw = ax2 - ax1
+                ah = ay2 - ay1
+                cr.save()
+                _rounded_rect_path(cr, ax1, ay1, aw, ah, ah / 2.0)
+                if dark:
+                    cr.set_source_rgba(0.16, 0.165, 0.18, 0.96)
+                else:
+                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.96)
+                cr.fill_preserve()
+                cr.set_source_rgba(sel_color[0], sel_color[1], sel_color[2], 0.85)
+                cr.set_line_width(1.25 * inv_zoom)
+                cr.stroke()
+                if _HAS_PANGO:
+                    lbl = PangoCairo.create_layout(cr)
+                    desc = Pango.FontDescription.from_string('Sans Semi-Bold 9')
+                    lbl.set_font_description(desc)
+                    lbl.set_text('+ Add field', -1)
+                    _li, llog = lbl.get_pixel_extents()
+                    cr.translate((ax1 + ax2) / 2.0, (ay1 + ay2) / 2.0)
+                    cr.scale(inv_zoom, inv_zoom)
+                    cr.set_source_rgba(sel_color[0], sel_color[1], sel_color[2], 1.0)
+                    cr.move_to(-llog.width / 2.0, -llog.height / 2.0)
+                    PangoCairo.show_layout(cr, lbl)
+                else:
+                    cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+                    cr.set_font_size(11.0 * inv_zoom)
+                    cr.set_source_rgba(sel_color[0], sel_color[1], sel_color[2], 1.0)
+                    cr.move_to(ax1 + 14.0 * inv_zoom, ay1 + ah * 0.68)
+                    cr.show_text('+ Add field')
+                cr.restore()
 
     elif len(selected_shapes) > 1:
         bounds = combined_bounds(selected_shapes)
@@ -1147,6 +1400,8 @@ class ShapeRenderCache:
             shape.start_arrow,
             shape.end_arrow,
             shape.asset_id,
+            shape.table_title,
+            tuple((c.get('name', ''), c.get('type', ''), c.get('key', '')) for c in shape.table_columns),
         )
 
     def _build_entry(
@@ -1180,7 +1435,7 @@ class ShapeRenderCache:
         ph = int(math.ceil(world_h * raster_scale))
 
         use_raster = (
-            shape.type != ShapeType.FRAME
+            shape.type not in (ShapeType.FRAME, ShapeType.TABLE)
             and 1 <= pw <= _MAX_RASTER_DIM
             and 1 <= ph <= _MAX_RASTER_DIM
             and pw * ph <= _MAX_RASTER_AREA

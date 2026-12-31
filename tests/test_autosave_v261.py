@@ -169,6 +169,8 @@ class TestSnapshotCloning(unittest.TestCase):
             'group_id': 'grp-1',
             'locked': True,
             'asset_id': 'asset-abc',
+            'table_title': 'users',
+            'table_columns': [{'name': 'id', 'type': 'UUID', 'key': 'PK'}],
             'seed': 123456789,
         }
         self.assertEqual(
@@ -220,6 +222,8 @@ class TestSnapshotCloning(unittest.TestCase):
             end_binding='b',
             start_anchor=(0.1, 0.9),
             end_anchor=(0.9, 0.1),
+            table_title='users',
+            table_columns=[{'name': 'id', 'type': 'UUID', 'key': 'PK'}],
             text='Initial',
         )
         orig_doc = Document(name='Original', shapes=[orig_shape])
@@ -233,6 +237,8 @@ class TestSnapshotCloning(unittest.TestCase):
         self.assertIsNot(snap_shape.pressures, orig_shape.pressures)
         self.assertIsNot(snap_shape.start_anchor, orig_shape.start_anchor)
         self.assertIsNot(snap_shape.end_anchor, orig_shape.end_anchor)
+        self.assertIsNot(snap_shape.table_columns, orig_shape.table_columns)
+        self.assertIsNot(snap_shape.table_columns[0], orig_shape.table_columns[0])
 
         # Mutate original in every mutable dimension
         orig_doc.name = 'Mutated'
@@ -242,6 +248,9 @@ class TestSnapshotCloning(unittest.TestCase):
         orig_shape.style.rough = False
         orig_shape.points.append((50.0, 60.0))
         orig_shape.pressures.append(1.0)
+        orig_shape.table_title = 'orders'
+        orig_shape.table_columns[0]['name'] = 'mutated_id'
+        orig_shape.table_columns.append({'name': 'extra', 'type': 'INT', 'key': ''})
         orig_shape.start_binding = 'z'
         orig_shape.start_anchor = (0.5, 0.5)
         orig_doc.shapes.append(new_shape(ShapeType.RECTANGLE, 0, 0, 10, 10))
@@ -254,6 +263,8 @@ class TestSnapshotCloning(unittest.TestCase):
         self.assertTrue(snap_shape.style.rough)
         self.assertEqual(snap_shape.points, [(0.0, 0.0), (5.0, 10.0)])
         self.assertEqual(snap_shape.pressures, [0.3, 0.8])
+        self.assertEqual(snap_shape.table_title, 'users')
+        self.assertEqual(snap_shape.table_columns, [{'name': 'id', 'type': 'UUID', 'key': 'PK'}])
         self.assertEqual(snap_shape.start_binding, 'a')
         self.assertEqual(snap_shape.start_anchor, (0.1, 0.9))
 

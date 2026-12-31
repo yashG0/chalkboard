@@ -1,5 +1,34 @@
 # Chalkboard Release Notes
 
+## v2.6.6 — Native Database Table, Dedicated Schema Panel & Text/Inspector Polish (2026-12-31)
+
+Fixes inline text editing glitches, introduces a native Database Table shape with a dedicated right-side **Table Schema** panel, and redesigns the **Style** inspector into a cleaner sticky dock.
+
+### Features
+- **Native Database Table Shape (`G`):**
+  - Renders a crisp solid rounded card with tinted header band, row dividers, `PK`/`FK`/`UQ` badges, column names, and right-aligned monospace types in both Cairo (clean & sketchy modes) and SVG/PNG exports.
+  - Defaults to `Sans` font and a minimal single starter column (`PK id UUID`) so new tables stay compact and ready to build.
+  - Cached as a vector `cairo.RecordingSurface` so small table typography stays razor-sharp at every zoom level, DPI, and pan offset.
+  - Supports row-level arrow binding via normalized anchors so ER connectors stay pinned to specific fields as tables move.
+  - Selected unlocked tables show an on-canvas **`+ Add field`** pill directly below the bottom edge (never included in exports).
+- **Dedicated Right-Side `Table Schema` Panel:**
+  - Automatically appears opposite the `Style` panel when a single table is selected (and hides in Focus Mode or on blank click).
+  - Pins the header (with live field count badge), **Table Name** input, and full-width sticky **`Add field`** footer button — even with 20+ columns, adding fields never scrolls or jumps.
+  - Scrollable field cards include name, `↑`/`↓` reorder, delete, editable monospace `TYPE` input with quick SQL type picker (`UUID`, `INT`, `BIGINT`, `TEXT`, `VARCHAR`, `BOOL`, `TIMESTAMPTZ`, `JSONB`), and color-coded `PK`/`FK`/`UQ` constraint dropdown.
+  - Active row highlights with an accent bar both in the panel and on the canvas table; pressing `Enter` jumps to the next row or adds & focuses a new field on the last row.
+- **Redesigned Sticky `Style` Inspector:**
+  - Fixed cleanly to the top-left (matching `Table Schema`, non-draggable) with circular borderless color swatches, sunken segmented pill tracks (`Line`, `Edges`, `Text`, `Layers`, `Align`, `Distribute`), inline `Width`/`Opacity` value readouts, and compact dividers.
+
+### Fixes
+- **Sticky Note & Shape Text Colors While Editing:** `TextEditorOverlay` now matches Cairo's exact rendered ink (`#242426` dark ink on yellow sticky notes instead of white-on-yellow, bold header text on tables, and resolved stroke color on other shapes).
+- **Symmetric Inline Text Alignment:** Set symmetric `3px` top/bottom margins on `Gtk.TextView` to eliminate the `~3px` upward jump when entering edit mode.
+- **Multi-Line Text Clipping & tldraw-Style Auto-Sizing:** Removed the single-line height clamp (`min(h, min_line_h)`), auto-expanded standalone text horizontally while typing (preserving manually wrapped width on re-edit), and added `Ctrl+Enter` (`Cmd+Enter` on macOS) to commit while `Enter` inserts newlines.
+- **Table `font_family` Serialization Bug:** Moved `font_family` serialization outside the `if self.text:` guard in `Shape.to_dict()` so tables preserve `Sans`/`Mono` across drag-commit, undo/redo, copy/paste, and `.chalk` save/reopen.
+- **Cylinder Text Auto-Grow:** Fixed Cylinder shapes missing from `commit_text` and `apply_text_options` auto-grow height lists.
+- **GTK4 Slider Warning:** Set explicit `margin: -5px` on compact inspector sliders to prevent negative minimum-size warnings.
+
+---
+
 ## v2.6.5 — New App Icon & Cross-Platform Icon Packaging (2026-12-28)
 
 Replaces the application icon across Linux, Windows, and macOS with the new three-chalk emblem.

@@ -76,6 +76,7 @@ chalkboard_hud_sources = [
   'chalkboard/hud/inspector.py',
   'chalkboard/hud/preferences_dialog.py',
   'chalkboard/hud/status_pill.py',
+  'chalkboard/hud/table_editor.py',
   'chalkboard/hud/toolbar.py',
   'chalkboard/hud/zoom_bar.py',
 ]

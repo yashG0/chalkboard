@@ -38,7 +38,9 @@ from ..core.hit_test import (
     hit_test_handle,
     hit_test_line_endpoint,
     hit_test_shapes,
+    hit_test_table_add_field,
     shapes_in_marquee,
+    table_hit_part,
 )
 from ..core.interaction import (
     constrain_angle_delta,
@@ -54,7 +56,17 @@ from ..core.geometry import (
     normalized_anchor_for_point,
     resolve_anchor_point,
 )
-from ..core.shape import Shape, ShapeType, new_id, new_shape
+from ..core.shape import (
+    TABLE_DEFAULT_TITLE,
+    TABLE_DEFAULT_WIDTH,
+    TABLE_MIN_WIDTH,
+    Shape,
+    ShapeType,
+    default_table_columns,
+    new_id,
+    new_shape,
+    table_min_height,
+)
 from ..core.snapping import (
     compute_alignment_transforms,
     compute_distribution_transforms,
@@ -127,6 +139,7 @@ class ChalkboardCanvas(Gtk.Widget):
         'selection-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'history-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'text-edit-requested': (GObject.SignalFlags.RUN_FIRST, None, (str, float, float)),
+        'table-edit-requested': (GObject.SignalFlags.RUN_FIRST, None, (str, int)),
         'text-options-changed': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'canvas-blank-clicked': (GObject.SignalFlags.RUN_FIRST, None, ()),
         'escape-pressed': (GObject.SignalFlags.RUN_FIRST, None, ()),
@@ -206,7 +219,9 @@ class ChalkboardCanvas(Gtk.Widget):
         self._binding_preview_id: str | None = None
         self._snap_guides: list = []
         self.editing_shape_id: str | None = None
+        self.editing_table_row: tuple[str, int] | None = None
         self._live_edit_text: str | None = None
+        self._editing_text_wrapped: bool = False
         self._suppress_drag_once = False
         self._edit_text_before: tuple[str, float, float] | None = None
         self._current_stylus_pressure = 0.5
@@ -527,22 +542,32 @@ class ChalkboardCanvas(Gtk.Widget):
         if shape_id:
             shape = self.document.get_shape(shape_id)
             if shape is not None:
-                self._live_edit_text = shape.text
-                self._edit_text_before = (shape.text, shape.width, shape.height)
+                init_text = shape.table_title if shape.type == ShapeType.TABLE else shape.text
+                self._live_edit_text = init_text
+                self._edit_text_before = (init_text, shape.width, shape.height)
+                if shape.type == ShapeType.TEXT and shape.text:
+                    nat_w, _nat_h = measure_text_shape_size(shape.text, shape.font_size, shape.font_family)
+                    self._editing_text_wrapped = shape.width > 0.0 and shape.width < nat_w - 4.0
+                else:
+                    self._editing_text_wrapped = False
                 self.queue_draw()
                 return
         self._live_edit_text = None
         self._edit_text_before = None
+        self._editing_text_wrapped = False
         self.queue_draw()
 
     def preview_shape_text(self, shape_id: str, text: str) -> bool:
-        """Update live text cutout (lines/arrows) or grow box height while typing."""
-        if not shape_id:
-            return False
+        """Update live text cutout (lines/arrows) or grow box/text dimensions while typing."""
         self._live_edit_text = text
+        if not shape_id:
+            return True
         shape = self.document.get_shape(shape_id)
         if shape is None:
             return False
+        if shape.type == ShapeType.TEXT:
+            self.queue_draw()
+            return True
         if shape.type in (ShapeType.LINE, ShapeType.ARROW):
             self.queue_draw()
             return False
@@ -628,6 +653,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 ShapeType.RECTANGLE,
                 ShapeType.ELLIPSE,
                 ShapeType.DIAMOND,
+                ShapeType.CYLINDER,
                 ShapeType.NOTE,
             ) and eff_text:
                 new_h = measure_shape_text_height(probe, eff_text)
@@ -655,6 +681,57 @@ class ChalkboardCanvas(Gtk.Widget):
         self.emit('text-options-changed')
         return False
 
+    def add_table_column(self, shape_id: str) -> int:
+        """Append a new starter column to a Table shape and return its index (or -1)."""
+        shape = self.document.get_shape(shape_id)
+        if shape is None or shape.type != ShapeType.TABLE:
+            return -1
+        cols = [dict(c) for c in shape.table_columns]
+        cols.append({'name': f'column_{len(cols) + 1}', 'type': 'TEXT', 'key': ''})
+        if self.update_table_schema(shape_id, table_columns=cols):
+            return len(cols) - 1
+        return -1
+
+    def update_table_schema(
+        self,
+        shape_id: str,
+        *,
+        table_title: str | None = None,
+        table_columns: list[dict[str, str]] | None = None,
+    ) -> bool:
+        """Update a table shape's title and/or columns as one undoable command."""
+        shape = self.document.get_shape(shape_id)
+        if shape is None or shape.type != ShapeType.TABLE:
+            return False
+        before: dict = {}
+        after: dict = {}
+        if table_title is not None and table_title != shape.table_title:
+            before['table_title'] = shape.table_title
+            after['table_title'] = table_title
+        if table_columns is not None:
+            norm_cols = [
+                {
+                    'name': str(c.get('name', '')),
+                    'type': str(c.get('type', '')),
+                    'key': str(c.get('key', '')),
+                }
+                for c in table_columns
+            ]
+            if norm_cols != shape.table_columns:
+                before['table_columns'] = [dict(c) for c in shape.table_columns]
+                after['table_columns'] = norm_cols
+                min_h = table_min_height(norm_cols)
+                if abs(shape.height) < min_h:
+                    before['height'] = shape.height
+                    after['height'] = math.copysign(min_h, shape.height if shape.height else 1.0)
+        if not after:
+            return False
+        self.history.execute(UpdateFieldsCommand({shape_id: before}, {shape_id: after}), self.document)
+        self.document.update_bindings({shape_id})
+        self._notify_history_changed()
+        self.queue_draw()
+        return True
+
     def commit_text(
         self,
         shape_id: str,
@@ -663,14 +740,19 @@ class ChalkboardCanvas(Gtk.Widget):
         text: str,
     ) -> bool:
         before_snap = self._edit_text_before
+        was_wrapped = self._editing_text_wrapped
         self.editing_shape_id = None
         self._live_edit_text = None
         self._edit_text_before = None
+        self._editing_text_wrapped = False
         text = text.strip()
         if shape_id:
             existing = self.document.get_shape(shape_id)
             if existing is None:
                 return False
+            if existing.type == ShapeType.TABLE:
+                new_title = text or TABLE_DEFAULT_TITLE
+                return self.update_table_schema(shape_id, table_title=new_title)
             if before_snap is None:
                 before_snap = (existing.text, existing.width, existing.height)
             orig_text, orig_w, orig_h = before_snap
@@ -685,7 +767,12 @@ class ChalkboardCanvas(Gtk.Widget):
                 if text == orig_text:
                     self.queue_draw()
                     return False
-                w, h = measure_text_shape_size(text, existing.font_size, existing.font_family)
+                w, h = measure_text_shape_size(
+                    text,
+                    existing.font_size,
+                    existing.font_family,
+                    max_width=orig_w if was_wrapped else None,
+                )
                 self.history.execute(
                     UpdateTextCommand(shape_id, before_snap, (text, w, h)),
                     self.document,
@@ -694,7 +781,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 self.queue_draw()
                 return True
 
-            # Label/text inside rectangle, ellipse, diamond, note, frame, or arrow
+            # Label/text inside rectangle, ellipse, diamond, cylinder, note, frame, or arrow
             if text == orig_text:
                 # Revert any temporary height growth if text is unchanged
                 existing.height = orig_h
@@ -705,6 +792,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 ShapeType.RECTANGLE,
                 ShapeType.ELLIPSE,
                 ShapeType.DIAMOND,
+                ShapeType.CYLINDER,
                 ShapeType.NOTE,
             ) and text:
                 probe = existing.clone(new_id=False)
@@ -1028,6 +1116,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 ShapeType.ELLIPSE,
                 ShapeType.DIAMOND,
                 ShapeType.CYLINDER,
+                ShapeType.TABLE,
             )
         ]
         return hit_test_shapes(candidates, wx, wy, tolerance=tol)
@@ -1074,6 +1163,9 @@ class ChalkboardCanvas(Gtk.Widget):
                 if shape.type == ShapeType.ARROW and hit_test_bend_handle(shape, wx, wy, self.camera.zoom):
                     self.set_cursor_from_name('grab')
                     return
+            if shape.type == ShapeType.TABLE and hit_test_table_add_field(shape, wx, wy, self.camera.zoom):
+                self.set_cursor_from_name('pointer')
+                return
             handle = hit_test_handle(
                 shape.normalized_bounds(),
                 wx,
@@ -1100,7 +1192,18 @@ class ChalkboardCanvas(Gtk.Widget):
         wx, wy = self.camera.screen_to_world(x, y)
         tol = HIT_TOLERANCE_PX / max(self.camera.zoom, 1e-6)
         hit = hit_test_shapes(self.document.shapes, wx, wy, tolerance=tol)
-        if hit is not None and hit.type in (
+        if hit is not None and hit.type == ShapeType.TABLE:
+            self.cancel_active_gesture()
+            self._suppress_drag_once = True
+            self.selected_ids = {hit.id}
+            self._notify_selection_changed()
+            part, row_idx = table_hit_part(hit, wx, wy)
+            if part == 'row' and row_idx >= 0:
+                self.emit('table-edit-requested', hit.id, row_idx)
+            else:
+                x1, y1, _x2, _y2 = hit.normalized_bounds()
+                self.emit('text-edit-requested', hit.id, x1, y1)
+        elif hit is not None and hit.type in (
             ShapeType.TEXT,
             ShapeType.RECTANGLE,
             ShapeType.ELLIPSE,
@@ -1199,6 +1302,10 @@ class ChalkboardCanvas(Gtk.Widget):
                 extra['is_highlighter'] = True
             elif self.active_tool == Tool.FRAME:
                 extra['text'] = 'Frame'
+            elif self.active_tool == Tool.TABLE:
+                extra['table_title'] = TABLE_DEFAULT_TITLE
+                extra['table_columns'] = default_table_columns()
+                extra['font_family'] = 'sans'
             elif self.active_tool == Tool.NOTE:
                 extra['style'] = Style(stroke='#b8a232', fill='#fff3a0', stroke_width=1.0)
             elif stype == ShapeType.FREEHAND:
@@ -1215,6 +1322,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 else:
                     self._binding_preview_id = None
             shape_style = extra.pop('style', self.active_style)
+            shape_font_family = extra.pop('font_family', self.active_font_family)
             self._draft_shape = new_shape(
                 stype,
                 wx,
@@ -1223,7 +1331,7 @@ class ChalkboardCanvas(Gtk.Widget):
                 0.0,
                 style=shape_style,
                 font_size=self.active_font_size,
-                font_family=self.active_font_family,
+                font_family=shape_font_family,
                 text_align=self.active_text_align,
                 **extra,
             )
@@ -1269,6 +1377,12 @@ class ChalkboardCanvas(Gtk.Widget):
                 self._bend_initial_offset = shape.curve_offset
                 self._bend_started = False
                 self.set_cursor_from_name('grabbing')
+                return
+            if shape.type == ShapeType.TABLE and hit_test_table_add_field(shape, wx, wy, self.camera.zoom):
+                self._interaction = None
+                new_idx = self.add_table_column(shape.id)
+                if new_idx >= 0:
+                    self.emit('table-edit-requested', shape.id, new_idx)
                 return
             handle = hit_test_handle(
                 shape.normalized_bounds(),
@@ -1576,6 +1690,20 @@ class ChalkboardCanvas(Gtk.Widget):
                         top = sy2 - th if 'n' in self._resize_handle else sy1
                         set_shape_bounds(shape, (left, top, left + tw, top + th))
                 else:
+                    if shape.type == ShapeType.TABLE:
+                        bx1, by1, bx2, by2 = new_bounds
+                        min_h = table_min_height(shape.table_columns)
+                        if bx2 - bx1 < TABLE_MIN_WIDTH:
+                            if 'w' in self._resize_handle:
+                                bx1 = bx2 - TABLE_MIN_WIDTH
+                            else:
+                                bx2 = bx1 + TABLE_MIN_WIDTH
+                        if by2 - by1 < min_h:
+                            if 'n' in self._resize_handle:
+                                by1 = by2 - min_h
+                            else:
+                                by2 = by1 + min_h
+                        new_bounds = (bx1, by1, bx2, by2)
                     set_shape_bounds(shape, new_bounds)
                 self.document.update_bindings({shape.id})
                 self.document.bump_revision()
@@ -1777,6 +1905,17 @@ class ChalkboardCanvas(Gtk.Widget):
                 )
                 self._draft_shape.points = pts
                 self._draft_shape.pressures = press
+            if self._draft_shape.type == ShapeType.TABLE:
+                min_h = table_min_height(self._draft_shape.table_columns)
+                if self._draft_shape.is_degenerate():
+                    self._draft_shape.width = TABLE_DEFAULT_WIDTH
+                    self._draft_shape.height = min_h
+                else:
+                    x1, y1, x2, y2 = self._draft_shape.normalized_bounds()
+                    self._draft_shape.x = x1
+                    self._draft_shape.y = y1
+                    self._draft_shape.width = max(TABLE_MIN_WIDTH, x2 - x1)
+                    self._draft_shape.height = max(min_h, y2 - y1)
             if not self._draft_shape.is_degenerate():
                 self.history.execute(AddShapesCommand([self._draft_shape]), self.document)
                 self.selected_ids = {self._draft_shape.id}
@@ -1974,6 +2113,7 @@ class ChalkboardCanvas(Gtk.Widget):
             Gdk.KEY_e: Tool.ELLIPSE,
             Gdk.KEY_d: Tool.DIAMOND,
             Gdk.KEY_b: Tool.CYLINDER,
+            Gdk.KEY_g: Tool.TABLE,
             Gdk.KEY_l: Tool.LINE,
             Gdk.KEY_a: Tool.ARROW,
             Gdk.KEY_p: Tool.FREEHAND,
@@ -2183,5 +2323,6 @@ class ChalkboardCanvas(Gtk.Widget):
                     dark=dark,
                     accent_rgba=accent_rgba,
                     editing_shape_id=editing_id,
+                    editing_table_row=self.editing_table_row,
                 )
             ov_cr.restore()

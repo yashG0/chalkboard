@@ -14,6 +14,7 @@ class Tool(StrEnum):
     ELLIPSE = 'ellipse'
     DIAMOND = 'diamond'
     CYLINDER = 'cylinder'
+    TABLE = 'table'
     LINE = 'line'
     ARROW = 'arrow'
     FREEHAND = 'freehand'
@@ -30,6 +31,7 @@ class Tool(StrEnum):
             Tool.ELLIPSE,
             Tool.DIAMOND,
             Tool.CYLINDER,
+            Tool.TABLE,
             Tool.LINE,
             Tool.ARROW,
             Tool.FREEHAND,

@@ -11,7 +11,13 @@ from ..core.document import Document
 from ..core.freehand import smooth_midpoint_curves
 from ..core.geometry import arrow_control_point, arrow_midpoint, shape_center
 from ..core.interaction import SHAPE_TEXT_PADDING, shape_text_font_size
-from ..core.shape import Shape, ShapeType
+from ..core.shape import (
+    TABLE_DEFAULT_TITLE,
+    TABLE_HEADER_H,
+    TABLE_ROW_H,
+    Shape,
+    ShapeType,
+)
 from ..core.style import (
     CANVAS_BG_DARK_HEX,
     CANVAS_BG_LIGHT_HEX,
@@ -316,6 +322,66 @@ def _shape_to_svg(
         if shape.text:
             body += _svg_box_text(shape, x1, y1, w, h, DEFAULT_NOTE_TEXT_HEX, op_attr, tf_attr)
         return body
+
+    if shape.type == ShapeType.TABLE:
+        rad = min(corner_radius, w * 0.12, h * 0.12)
+        header_h = min(TABLE_HEADER_H, h)
+        base_bg = '#252629' if dark else '#ffffff'
+        text_primary = '#f0f0f2' if dark else '#1e1e22'
+        text_muted = '#adb1b8' if dark else '#61656e'
+        header_tint = fill if fill != 'none' else stroke
+        header_op = 0.28 if fill != 'none' else 0.14
+        title = escape(shape.table_title or shape.text or TABLE_DEFAULT_TITLE)
+        family = _svg_font_family(shape.font_family)
+        clip_id = f'tbl-clip-{escape(shape.id)}'
+        badge_hex = {'PK': '#e5a50a', 'FK': '#3584e4', 'UQ': '#2ec27e'}
+        parts = [
+            f'  <defs><clipPath id="{clip_id}"><rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{rad:.2f}" ry="{rad:.2f}" /></clipPath></defs>',
+            f'  <g{op_attr}{tf_attr}>',
+            f'    <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{rad:.2f}" ry="{rad:.2f}" fill="{base_bg}" />',
+            f'    <g clip-path="url(#{clip_id})">',
+            f'      <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{header_h:.2f}" fill={quoteattr(header_tint)} fill-opacity="{header_op:.2f}" />',
+            f'      <line x1="{x1:.2f}" y1="{y1 + header_h:.2f}" x2="{x1 + w:.2f}" y2="{y1 + header_h:.2f}" stroke={quoteattr(stroke)} stroke-opacity="0.55" stroke-width="{max(1.0, sw * 0.65):.2f}" />',
+            f'      <text x="{x1 + 12.0:.2f}" y="{y1 + header_h * 0.64:.2f}" font-family={quoteattr(family)} font-weight="bold" font-size="13pt" fill="{text_primary}">{title}</text>',
+        ]
+        for idx, col in enumerate(shape.table_columns):
+            ry = y1 + header_h + idx * TABLE_ROW_H
+            if ry + 8.0 > y2:
+                break
+            if idx > 0:
+                parts.append(
+                    f'      <line x1="{x1 + 8.0:.2f}" y1="{ry:.2f}" x2="{x2 - 8.0:.2f}" y2="{ry:.2f}" stroke={quoteattr(stroke)} stroke-opacity="0.22" stroke-width="1" />'
+                )
+            key = str(col.get('key', '')).strip().upper()
+            cname = escape(str(col.get('name', '')))
+            ctype = escape(str(col.get('type', '')))
+            cx = x1 + 12.0
+            if key:
+                bcol = badge_hex.get(key, '#8c8c99')
+                bw = max(24.0, len(key) * 7.2 + 8.0)
+                bh = 16.0
+                by = ry + (TABLE_ROW_H - bh) / 2.0
+                parts.append(
+                    f'      <rect x="{cx:.2f}" y="{by:.2f}" width="{bw:.2f}" height="{bh:.2f}" rx="4" ry="4" fill={quoteattr(bcol)} fill-opacity="0.22" stroke={quoteattr(bcol)} stroke-width="0.8" />'
+                )
+                parts.append(
+                    f'      <text x="{cx + bw / 2.0:.2f}" y="{by + bh * 0.72:.2f}" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="8pt" fill={quoteattr(bcol)}>{escape(key)}</text>'
+                )
+                cx += bw + 7.0
+            if cname:
+                parts.append(
+                    f'      <text x="{cx:.2f}" y="{ry + TABLE_ROW_H * 0.65:.2f}" font-family={quoteattr(family)} font-size="10.5pt" fill="{text_primary}">{cname}</text>'
+                )
+            if ctype:
+                parts.append(
+                    f'      <text x="{x2 - 12.0:.2f}" y="{ry + TABLE_ROW_H * 0.65:.2f}" text-anchor="end" font-family="monospace" font-size="9.5pt" fill="{text_muted}">{ctype}</text>'
+                )
+        parts.append('    </g>')
+        parts.append(
+            f'    <rect x="{x1:.2f}" y="{y1:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{rad:.2f}" ry="{rad:.2f}" fill="none" stroke={quoteattr(stroke)} stroke-width="{sw:.2f}"{dash_attr} />'
+        )
+        parts.append('  </g>')
+        return '\n'.join(parts)
 
     if shape.type == ShapeType.RECTANGLE:
         rect_r = min(corner_radius, w * 0.2, h * 0.2)

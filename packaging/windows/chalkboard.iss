@@ -3,7 +3,7 @@
 ; Run from MSYS2 UCRT64 after: bash packaging/windows/build-windows.sh
 
 #ifndef AppVersion
-  #define AppVersion "2.6.5"
+  #define AppVersion "2.6.6"
 #endif
 
 [Setup]

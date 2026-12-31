@@ -9,6 +9,7 @@
         <child><object class="AdwShortcutsItem"><property name="title">Ellipse</property><property name="accelerator">o</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Diamond</property><property name="accelerator">d</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Database (Cylinder)</property><property name="accelerator">b</property></object></child>
+        <child><object class="AdwShortcutsItem"><property name="title">Database Table</property><property name="accelerator">g</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Line</property><property name="accelerator">l</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Arrow</property><property name="accelerator">a</property></object></child>
         <child><object class="AdwShortcutsItem"><property name="title">Freehand Pen</property><property name="accelerator">p</property></object></child>

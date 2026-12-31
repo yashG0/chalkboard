@@ -47,6 +47,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.6" date="2026-12-31">
+      <description translate="no">
+        <p>Adds a native Database Table shape with a dedicated Table Schema panel, redesigns the sticky Style inspector, and fixes inline text editing issues.</p>
+        <ul>
+          <li>Added native Database Table shape (G) with crisp vector rendering, PK/FK/UQ badges, row-level arrow binding, on-canvas + Add field pill, and SVG/PNG export</li>
+          <li>Added dedicated right-side Table Schema panel with pinned table name, SQL type picker, constraint dropdowns, reorder controls, and sticky Add field footer</li>
+          <li>Redesigned Style inspector into a compact, fixed top-left panel with circular swatches, segmented pill tracks, and live value readouts</li>
+          <li>Fixed white-on-yellow sticky note text editing, upward text shift on edit, multi-line clipping, and table font_family serialization</li>
+          <li>Made standalone text auto-expand horizontally while typing and added Ctrl+Enter (Cmd+Enter on macOS) to commit edits</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.5" date="2026-12-28">
       <description translate="no">
         <p>Replaces the Chalkboard app icon across Linux, Windows, and macOS.</p>

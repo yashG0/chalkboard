@@ -54,9 +54,10 @@ class TestInspectorPositionClamping(unittest.TestCase):
             css = Gtk.CssProvider()
             css.load_from_data(
                 b'.chalkboard-inspector { padding: 0; }'
-                b'.chalkboard-inspector-header { padding: 6px 8px 6px 10px; min-height: 36px; }'
+                b'.chalkboard-inspector-header { padding: 5px 8px 5px 12px; min-height: 34px; }'
                 b'.chalkboard-inspector-swatch { min-width: 28px; min-height: 28px; padding: 0; }'
-                b'.chalkboard-inspector .linked button { padding-left: 6px; padding-right: 6px; min-width: 0; }'
+                b'.chalkboard-seg { padding: 2px; }'
+                b'.chalkboard-seg button { padding: 0 6px; min-width: 0; min-height: 26px; }'
             )
             Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -73,16 +74,16 @@ class TestInspectorPositionClamping(unittest.TestCase):
         self.assertEqual(collapsed_w, expanded_w)
         self.assertEqual(all_w, expanded_w)
 
-    def test_inspector_drag_uses_parent_coordinates(self):
+    def test_inspector_is_sticky_fixed_position(self):
         import inspect
 
         from chalkboard.hud.inspector import PropertiesInspector
 
-        src = inspect.getsource(PropertiesInspector._on_header_drag_update)
-        self.assertIn('_pointer_in_parent', src)
-        self.assertIn('get_point', src)
-        helper_src = inspect.getsource(PropertiesInspector._pointer_in_parent)
-        self.assertIn('compute_point', helper_src)
+        init_src = inspect.getsource(PropertiesInspector.__init__)
+        self.assertNotIn('GestureDrag', init_src)
+        self.assertNotIn('list-drag-handle-symbolic', init_src)
+        self.assertIn('self.set_margin_start(14)', init_src)
+        self.assertIn('self.set_margin_top(14)', init_src)
 
 
 class TestPageFrameMode(unittest.TestCase):

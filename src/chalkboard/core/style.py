@@ -262,6 +262,7 @@ class InspectorSections:
     stroke_style: bool = False
     rough: bool = False
     text_options: bool = False
+    table: bool = False
     opacity: bool = False
     layers: bool = False
     align: bool = False
@@ -276,6 +277,7 @@ class InspectorSections:
             or self.stroke_style
             or self.rough
             or self.text_options
+            or self.table
             or self.opacity
             or self.layers
             or self.align
@@ -289,6 +291,7 @@ _TOOL_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
     'ellipse': (True, True, True, True, True),
     'diamond': (True, True, True, True, True),
     'cylinder': (True, True, True, True, True),
+    'table': (True, True, True, True, True),
     'line': (True, False, True, True, True),
     'arrow': (True, False, True, True, True),
     'freehand': (True, False, True, True, False),
@@ -303,6 +306,7 @@ _SHAPE_CAPABILITIES: dict[str, tuple[bool, bool, bool, bool, bool]] = {
     'ellipse': (True, True, True, True, True),
     'diamond': (True, True, True, True, True),
     'cylinder': (True, True, True, True, True),
+    'table': (True, True, True, True, True),
     'line': (True, False, True, True, True),
     'arrow': (True, False, True, True, True),
     'freehand': (True, False, True, True, False),
@@ -368,6 +372,7 @@ def compute_inspector_sections(
         stroke_style=s_style,
         rough=rough,
         text_options=editing or has_text_shape or has_text,
+        table=(count == 1 and getattr(selected_types[0], 'value', selected_types[0]) == 'table'),
         opacity=True,
         layers=True,
         align=count >= 2,

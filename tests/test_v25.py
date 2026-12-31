@@ -79,7 +79,7 @@ class TestGpuTextureCacheAndWhatsNew(unittest.TestCase):
         import xml.etree.ElementTree as ET
 
         app_src = (Path(__file__).resolve().parent.parent / 'src' / 'chalkboard' / 'app.py').read_text(encoding='utf-8')
-        self.assertIn("release_notes_version='2.6.5'", app_src)
+        self.assertIn("release_notes_version='2.6.6'", app_src)
         self.assertIn('release_notes=(', app_src)
 
         # Adw.AboutDialog only accepts p, ul, ol, li, em, code (never <b>)
