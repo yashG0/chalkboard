@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import io
+import os
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -101,6 +103,124 @@ class TestChalkContainerAndImages(unittest.TestCase):
 
         exported_png = export_png_bytes(doc, scale=1, assets=assets)
         self.assertTrue(exported_png.startswith(b'\x89PNG\r\n\x1a\n'))
+
+    def test_save_chalk_fsyncs_temp_and_parent_dir_in_order(self):
+        doc = Document(name='Ordered', shapes=[new_shape(ShapeType.RECTANGLE, 0, 0, 40, 40)])
+        events: list[str] = []
+        real_fsync = os.fsync
+        real_replace = os.replace
+        real_open = os.open
+        dir_fds: set[int] = set()
+
+        def tracking_open(path, flags, *args, **kwargs):
+            fd = real_open(path, flags, *args, **kwargs)
+            if Path(path) == target.parent:
+                dir_fds.add(fd)
+            return fd
+
+        def tracking_fsync(fd):
+            events.append('fsync_dir' if fd in dir_fds else 'fsync_tmp')
+            return real_fsync(fd)
+
+        def tracking_replace(src, dst):
+            events.append('replace')
+            return real_replace(src, dst)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'board.chalk'
+            with (
+                mock.patch('chalkboard.io.container.os.name', 'posix'),
+                mock.patch('chalkboard.io.container.os.open', side_effect=tracking_open),
+                mock.patch('chalkboard.io.container.os.fsync', side_effect=tracking_fsync),
+                mock.patch('chalkboard.io.container.os.replace', side_effect=tracking_replace),
+            ):
+                save_chalk(target, doc)
+
+            self.assertEqual(events, ['fsync_tmp', 'replace', 'fsync_dir'])
+            self.assertEqual(list(Path(tmp).glob('*.tmp')), [])
+
+    def test_save_chalk_skips_dir_fsync_on_windows(self):
+        from chalkboard.io.container import _fsync_directory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch('chalkboard.io.container.os.name', 'nt'),
+                mock.patch('chalkboard.io.container.os.open') as mock_open,
+                mock.patch('chalkboard.io.container.os.fsync') as mock_fsync,
+            ):
+                _fsync_directory(Path(tmp))
+
+            mock_open.assert_not_called()
+            mock_fsync.assert_not_called()
+
+    def test_all_writers_use_atomic_fsync_and_preserve_on_failure(self):
+        from chalkboard.io.json import save_preferences
+        from chalkboard.io.png import export_png
+        from chalkboard.io.svg import export_svg
+
+        doc = Document(name='Safe', shapes=[new_shape(ShapeType.RECTANGLE, 0, 0, 40, 40)])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                ('doc', root / 'a.chalkboard.json', lambda p: save_document(p, doc)),
+                ('prefs', root / 'prefs.json', lambda p: save_preferences({'color_scheme': 'dark'}, path=p)),
+                ('svg', root / 'out.svg', lambda p: export_svg(p, doc)),
+                ('png', root / 'out.png', lambda p: export_png(p, doc)),
+            ]
+            for label, target, writer in cases:
+                with self.subTest(writer=label):
+                    writer(target)
+                    original = target.read_bytes()
+                    with (
+                        mock.patch('chalkboard.io.json.os.fsync', side_effect=OSError('fsync boom')),
+                        mock.patch('chalkboard.io.json.os.replace') as mock_replace,
+                    ):
+                        with self.assertRaises(OSError):
+                            writer(target)
+                    mock_replace.assert_not_called()
+                    self.assertEqual(target.read_bytes(), original)
+                    self.assertEqual(list(root.glob('*.tmp')), [])
+
+    def test_failed_save_chalk_leaves_existing_file_and_cleans_temp(self):
+        old_doc = Document(name='Original', shapes=[new_shape(ShapeType.RECTANGLE, 0, 0, 30, 30)])
+        bad_shape = new_shape(ShapeType.IMAGE, 10, 10, 40, 40, asset_id='huge')
+        new_doc = Document(name='Replacement', shapes=[bad_shape])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'board.chalk'
+            save_chalk(target, old_doc)
+            original_bytes = target.read_bytes()
+
+            # 1) Write error (oversized asset) leaves original intact and removes temp file
+            with self.assertRaises(DocumentError):
+                save_chalk(
+                    target,
+                    new_doc,
+                    assets={'huge': b'0' * (25 * 1024 * 1024 + 1)},
+                )
+            self.assertEqual(target.read_bytes(), original_bytes)
+            self.assertEqual(list(Path(tmp).glob('*.tmp')), [])
+
+            # 2) Temp-file fsync failure skips replace, leaves original intact, and removes temp file
+            with (
+                mock.patch('chalkboard.io.container.os.fsync', side_effect=OSError('fsync failed')),
+                mock.patch('chalkboard.io.container.os.replace') as mock_replace,
+            ):
+                with self.assertRaises(OSError):
+                    save_chalk(target, Document(name='Updated'))
+            mock_replace.assert_not_called()
+            self.assertEqual(target.read_bytes(), original_bytes)
+            self.assertEqual(list(Path(tmp).glob('*.tmp')), [])
+
+            # 3) Replace failure leaves original intact and removes temp file
+            with mock.patch('chalkboard.io.container.os.replace', side_effect=OSError('replace failed')):
+                with self.assertRaises(OSError):
+                    save_chalk(target, Document(name='Updated2'))
+            self.assertEqual(target.read_bytes(), original_bytes)
+            self.assertEqual(list(Path(tmp).glob('*.tmp')), [])
+
+            loaded_doc, _cam, _assets = load_chalk(target)
+            self.assertEqual(loaded_doc.name, 'Original')
 
 
 if __name__ == '__main__':

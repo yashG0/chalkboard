@@ -30,6 +30,7 @@ from ..core.style import (
     effective_text_align,
     normalize_font_family,
 )
+from .json import atomic_write_bytes
 
 
 def _svg_text_anchor(align: str) -> str:
@@ -504,14 +505,12 @@ def export_svg(
     """Write ``document`` to ``path`` as an SVG file."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        export_svg_string(
-            document,
-            transparent=transparent,
-            dark=dark,
-            padding=padding,
-            assets=assets,
-            corner_radius=corner_radius,
-        ),
-        encoding='utf-8',
+    svg = export_svg_string(
+        document,
+        transparent=transparent,
+        dark=dark,
+        padding=padding,
+        assets=assets,
+        corner_radius=corner_radius,
     )
+    atomic_write_bytes(target, svg.encode('utf-8'), prefix='.export-')

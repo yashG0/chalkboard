@@ -29,6 +29,42 @@ class UnsupportedSchemaError(DocumentError):
     """Raised when a document uses a newer or unsupported schema version."""
 
 
+def fsync_directory(directory: Path) -> None:
+    """Fsync ``directory`` on POSIX so an ``os.replace`` rename survives power loss."""
+    if os.name != 'posix':
+        return
+    flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    dir_fd = os.open(directory, flags)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+
+
+def atomic_write_bytes(path: str | Path, data: bytes, *, prefix: str = '.chalkboard-') -> Path:
+    """Atomically write ``data`` to ``path`` with temp-file and POSIX parent-dir fsync."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=prefix, suffix='.tmp', dir=target.parent)
+    replaced = False
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, target)
+        replaced = True
+        fsync_directory(target.parent)
+    except Exception:
+        if not replaced:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+        raise
+    return target
+
+
 def _deserialize_shape(raw: Any) -> Shape:
     if not isinstance(raw, dict):
         raise DocumentError('Each shape entry must be a JSON object.')
@@ -138,20 +174,7 @@ def save_document(
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = dumps_document(document, camera)
 
-    fd, tmp_name = tempfile.mkstemp(prefix='.chalkboard-', suffix='.tmp', dir=target.parent)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(payload)
-            handle.write('\n')
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_name, target)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(target, (payload + '\n').encode('utf-8'), prefix='.chalkboard-')
 
 
 def load_document(path: str | Path) -> tuple[Document, Camera]:
@@ -274,17 +297,5 @@ def save_preferences(prefs: dict[str, Any], path: Path | None = None) -> Path:
     if prefs.get('page_preset') in VALID_PAGE_PRESETS:
         clean['page_preset'] = prefs['page_preset']
     payload = json.dumps(clean, indent=2) + '\n'
-    fd, tmp_name = tempfile.mkstemp(prefix='.prefs-', suffix='.tmp', dir=target.parent)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_name, target)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(target, payload.encode('utf-8'), prefix='.prefs-')
     return target

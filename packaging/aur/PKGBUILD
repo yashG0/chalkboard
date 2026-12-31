@@ -1,6 +1,6 @@
 # Maintainer: Yash Gaurkar <https://github.com/yashG0>
 pkgname=chalkboard
-pkgver=2.6.6
+pkgver=2.6.7
 pkgrel=1
 pkgdesc='Fast, offline-first native infinite whiteboard for Linux (GTK4/Libadwaita)'
 arch=('any')

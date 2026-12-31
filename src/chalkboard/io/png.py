@@ -10,7 +10,7 @@ import cairo
 from ..canvas.renderer import draw_shape
 from ..core.document import Document
 from ..core.style import CANVAS_BG_DARK_RGB, CANVAS_BG_LIGHT_RGB
-from .json import DEFAULT_CORNER_RADIUS
+from .json import DEFAULT_CORNER_RADIUS, atomic_write_bytes
 from .svg import DEFAULT_EXPORT_PADDING, compute_export_bounds
 
 
@@ -90,14 +90,13 @@ def export_png(
     """Write ``document`` to ``path`` as a PNG image."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(
-        export_png_bytes(
-            document,
-            scale=scale,
-            transparent=transparent,
-            dark=dark,
-            padding=padding,
-            assets=assets,
-            corner_radius=corner_radius,
-        )
+    png = export_png_bytes(
+        document,
+        scale=scale,
+        transparent=transparent,
+        dark=dark,
+        padding=padding,
+        assets=assets,
+        corner_radius=corner_radius,
     )
+    atomic_write_bytes(target, png, prefix='.export-')

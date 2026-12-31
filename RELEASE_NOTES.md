@@ -1,5 +1,16 @@
 # Chalkboard Release Notes
 
+## v2.6.7 — Crash-Safe Atomic Saves & Exports (2026-12-31)
+
+Hardens all file-writing paths against power loss and mid-write failures.
+
+### Reliability
+- **Crash-Safe `.chalk` Saves (`save_chalk`):** Streams the ZIP archive through `os.fdopen(fd, 'wb')`, flushes and `os.fsync()`s the finished temp file (including central directory) before `os.replace()`, and calls `fsync_directory()` on the parent directory on POSIX (skipped on Windows).
+- **Shared Atomic Write Helpers:** Added `fsync_directory()` and `atomic_write_bytes()` in `src/chalkboard/io/json.py` and applied them across `save_document()`, `save_recovery()`, `save_preferences()`, `export_svg()`, and `export_png()`.
+- **Failure Safety Tests:** Verified `fsync_tmp -> replace -> fsync_dir` ordering on POSIX, directory `fsync` skip on Windows, and intact original files with zero leftover `.tmp` files when write, `fsync`, or `replace` fails.
+
+---
+
 ## v2.6.6 — Native Database Table, Dedicated Schema Panel & Text/Inspector Polish (2026-12-31)
 
 Fixes inline text editing glitches, introduces a native Database Table shape with a dedicated right-side **Table Schema** panel, and redesigns the **Style** inspector into a cleaner sticky dock.

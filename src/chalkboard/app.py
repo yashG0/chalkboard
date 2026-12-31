@@ -420,15 +420,13 @@ class ChalkboardApplication(Adw.Application):
             application_icon=APP_ID,
             developer_name='Yash Gaurkar',
             version=self._version,
-            release_notes_version='2.6.6',
+            release_notes_version='2.6.7',
             release_notes=(
-                '<p>Adds a native Database Table shape with a dedicated Table Schema panel, redesigns the sticky Style inspector, and fixes inline text editing.</p>'
+                '<p>Makes board saves, preferences, and SVG/PNG exports crash-safe.</p>'
                 '<ul>'
-                '<li>Added native Database Table shape (<code>G</code>) with crisp vector rendering, PK/FK/UQ badges, row-level arrow binding, and on-canvas <code>+ Add field</code> pill.</li>'
-                '<li>Added dedicated right-side Table Schema panel with pinned table name, SQL type picker, constraint badges, reorder controls, and sticky Add field footer.</li>'
-                '<li>Redesigned Style inspector as a compact sticky panel with circular swatches, segmented pills, and inline value readouts.</li>'
-                '<li>Fixed sticky note white-on-yellow editing, upward text shift on edit, multi-line clipping, and table font serialization.</li>'
-                '<li>Made standalone text auto-expand while typing and added <code>Ctrl+Enter</code> (<code>Cmd+Enter</code> on macOS) to finish editing.</li>'
+                '<li><code>save_chalk()</code> now fsyncs the finished temp archive before replacing the target and fsyncs the parent directory on POSIX (skipped on Windows).</li>'
+                '<li>Shared <code>fsync_directory()</code> and <code>atomic_write_bytes()</code> helpers protect JSON documents, recovery files, preferences, SVG exports, and PNG exports.</li>'
+                '<li>Includes all v2.6.6 Database Table, Table Schema panel, sticky Style inspector, and text-editing fixes.</li>'
                 '</ul>'
             ),
             translator_credits=_('translator-credits'),

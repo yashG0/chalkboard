@@ -14,6 +14,7 @@ from ..platform import user_data_dir
 from .json import (
     DocumentError,
     dumps_document,
+    fsync_directory,
     load_document,
     loads_document,
 )
@@ -41,6 +42,9 @@ def is_safe_zip_member(name: str) -> bool:
     return True
 
 
+_fsync_directory = fsync_directory
+
+
 def save_chalk(
     path: str | Path,
     document: Document,
@@ -54,23 +58,29 @@ def save_chalk(
     asset_map = assets or {}
 
     fd, tmp_name = tempfile.mkstemp(prefix='.chalkboard-', suffix='.tmp', dir=target.parent)
-    os.close(fd)
+    replaced = False
     try:
-        with zipfile.ZipFile(tmp_name, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr(DOCUMENT_MEMBER, dumps_document(document, camera) + '\n')
-            for aid in sorted(used_asset_ids):
-                raw = asset_map.get(aid)
-                if raw is None:
-                    continue
-                if len(raw) > MAX_ASSET_BYTES:
-                    raise DocumentError(f'Asset {aid} exceeds maximum size limit.')
-                zf.writestr(f'{ASSETS_DIR}/{aid}', raw, compress_type=zipfile.ZIP_STORED)
+        with os.fdopen(fd, 'wb') as handle:
+            with zipfile.ZipFile(handle, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(DOCUMENT_MEMBER, dumps_document(document, camera) + '\n')
+                for aid in sorted(used_asset_ids):
+                    raw = asset_map.get(aid)
+                    if raw is None:
+                        continue
+                    if len(raw) > MAX_ASSET_BYTES:
+                        raise DocumentError(f'Asset {aid} exceeds maximum size limit.')
+                    zf.writestr(f'{ASSETS_DIR}/{aid}', raw, compress_type=zipfile.ZIP_STORED)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_name, target)
+        replaced = True
+        _fsync_directory(target.parent)
     except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
+        if not replaced:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
         raise
 
 

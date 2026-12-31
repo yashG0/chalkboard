@@ -47,6 +47,16 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.7" date="2026-12-31">
+      <description translate="no">
+        <p>Makes .chalk saves, JSON documents, preferences, and SVG/PNG exports crash-safe.</p>
+        <ul>
+          <li>Fsyncs finished temp files before atomic replace and fsyncs the parent directory on POSIX (skipped on Windows)</li>
+          <li>Protects save_chalk, save_document, save_recovery, save_preferences, export_svg, and export_png against partial writes</li>
+          <li>Includes all v2.6.6 Database Table, Table Schema panel, sticky Style inspector, and text-editing improvements</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.6.6" date="2026-12-31">
       <description translate="no">
         <p>Adds a native Database Table shape with a dedicated Table Schema panel, redesigns the sticky Style inspector, and fixes inline text editing issues.</p>

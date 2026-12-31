@@ -1,5 +1,5 @@
 Name:           chalkboard
-Version:        2.6.6
+Version:        2.6.7
 Release:        1%{?dist}
 Summary:        Fast, offline-first native infinite whiteboard for Linux
 
@@ -65,6 +65,9 @@ or cloud dependencies.
 %{_datadir}/icons/hicolor/symbolic/apps/me.yashgaurkar.Chalkboard-symbolic.svg
 
 %changelog
+* Thu Dec 31 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.7-1
+- Make .chalk, JSON, preferences, SVG, and PNG writes crash-safe with temp-file and POSIX parent-dir fsync
+
 * Thu Dec 31 2026 Yash Gaurkar <yashg0@users.noreply.github.com> - 2.6.6-1
 - Fix tldraw-style inline text editing/auto-sizing and add native Database Table shape (G)
 
